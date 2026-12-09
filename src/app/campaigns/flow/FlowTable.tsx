@@ -1,5 +1,5 @@
 'use client';
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   nextSort, dateCell, draftCell, costCell, type CostCellTone, taskPerfExtra, FLOW_SORT_LABEL, flowStageLabel,
   type FlowRow, type FlowSort, type FlowSortKey,
@@ -27,8 +27,10 @@ const MIN_COL_WIDTH = 48;
 const MAX_COL_WIDTH = 720;
 const WIDTH_STEP = 24;
 
-type ColKey = FlowSortKey | 'views' | 'likes' | 'bookmarks' | 'menu';
+type ColKey = FlowSortKey | 'select' | 'views' | 'likes' | 'bookmarks' | 'menu';
 interface ColDef { key: ColKey; label: string; sort?: FlowSortKey; numeric?: boolean; resizable: boolean; width: number }
+// select — 여러 개 골라 지우기(ISSUE-018) 선택 칸. 선택 props가 없으면 빼고 그린다(SELECT_COL은 COLS 밖에 둔다).
+const SELECT_COL: ColDef = { key: 'select', label: '', resizable: false, width: 40 };
 const COLS: ColDef[] = [
   { key: 'stage', label: FLOW_SORT_LABEL.stage, sort: 'stage', resizable: true, width: 84 },
   { key: 'type', label: FLOW_SORT_LABEL.type, sort: 'type', resizable: true, width: 104 },
@@ -41,7 +43,7 @@ const COLS: ColDef[] = [
   { key: 'bookmarks', label: '북마크(북마크율)', numeric: true, resizable: true, width: 120 },
   { key: 'menu', label: '', resizable: false, width: 40 },
 ];
-const DEFAULT_WIDTH: Record<string, number> = Object.fromEntries(COLS.map((c) => [c.key, c.width]));
+const DEFAULT_WIDTH: Record<string, number> = Object.fromEntries([SELECT_COL, ...COLS].map((c) => [c.key, c.width]));
 
 function loadStoredWidths(): Record<string, number> {
   try {
@@ -65,7 +67,7 @@ const DATE_TONE: Record<'late' | 'posted' | 'plain' | 'muted' | 'unseen', string
 const COST_TONE: Record<CostCellTone, string> = { plain: 'tabular-nums', muted: 'text-x-muted', struck: 'text-x-muted line-through', unconfirmed: 'tabular-nums text-amber-700', missing: '' };
 const COST_CHIP = 'inline-block rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-ui font-semibold text-amber-700';
 
-export function FlowTable({ rows, total, today, influencerOptions, sort, onSortChange, footer, selectedId, onRowClick, renderMenu, sameVisit }: {
+export function FlowTable({ rows, total, today, influencerOptions, sort, onSortChange, footer, selectedId, onRowClick, renderMenu, sameVisit, selectedIds, onToggleSelect, onToggleSelectAll, selectionBar }: {
   rows: FlowRow[];
   // 같은 방문의 게시물(089) — 캠페인 전체 작업으로 만든 묶음(필터로 줄어든 rows가 아니라). 인플 칸 꼬리표와 CPV 배분에 쓴다
   sameVisit?: Map<string, SameVisitInfo>;
@@ -78,7 +80,18 @@ export function FlowTable({ rows, total, today, influencerOptions, sort, onSortC
   selectedId: string | null;
   onRowClick: (t: FlowRow) => void;
   renderMenu: (t: FlowRow) => ReactNode;
+  // 여러 개 고르기(ISSUE-018) — 셋 다 있을 때만 선택 칸을 그린다. 머리글 체크는 지금 보이는 행(rows)만 대상이다.
+  selectedIds?: ReadonlySet<string>;
+  onToggleSelect?: (id: string) => void;
+  onToggleSelectAll?: (on: boolean) => void;
+  selectionBar?: ReactNode;   // 고른 게 있으면 머리글 자리(체크 칸 오른쪽 전부)에 대신 그린다 — 줄 높이가 같아 행이 밀리지 않는다
 }) {
+  const selectable = !!(selectedIds && onToggleSelect && onToggleSelectAll);
+  const cols = selectable ? [SELECT_COL, ...COLS] : COLS;
+  const pickedCount = selectable ? rows.filter((t) => selectedIds!.has(t.id)).length : 0;
+  const allPicked = rows.length > 0 && pickedCount === rows.length;
+  const headBoxRef = useRef<HTMLInputElement | null>(null);
+  useEffect(() => { if (headBoxRef.current) headBoxRef.current.indeterminate = pickedCount > 0 && !allPicked; }, [pickedCount, allPicked]);
   const optionFor = (handle: string | null) => (handle ? influencerOptions.find((o) => o.handle.toLowerCase() === handle.toLowerCase()) : undefined);
 
   // 마운트 시 1회만 읽는다(lazy initializer, TrackingTable과 동일 — 이펙트 불필요)
@@ -125,7 +138,7 @@ export function FlowTable({ rows, total, today, influencerOptions, sort, onSortC
     document.addEventListener('mousemove', move);
     document.addEventListener('mouseup', up);
   }
-  const totalWidth = COLS.reduce((sum, c) => sum + widthFor(c.key), 0);
+  const totalWidth = cols.reduce((sum, c) => sum + widthFor(c.key), 0);
 
   if (total === 0) {
     return <p className="rounded-xl bg-x-surface px-4 py-6 text-center text-content text-x-secondary">아직 이 캠페인에 작업이 없어요 — 위의 [+ 작업 추가] 또는 [한 번에 만들기]로 시작해요.</p>;
@@ -145,14 +158,23 @@ export function FlowTable({ rows, total, today, influencerOptions, sort, onSortC
     <div className="overflow-x-auto">
       <table className="table-fixed text-content" style={{ width: `max(${totalWidth}px, 100%)` }}>
         <colgroup>
-          {COLS.map((c) => (
+          {cols.map((c) => (
             <col key={c.key} ref={(el) => { colRefs.current[c.key] = el; }} style={{ width: widthFor(c.key) }} />
           ))}
           {/* 채움 칸 — 폭 미지정이라 표의 남는 공간을 전부 떠안는다(TrackingTable과 동일) */}
           <col />
         </colgroup>
         <thead>
-          <tr className="border-b border-x-border">
+          <tr className="h-10 border-b border-x-border">
+            {selectable && (
+              <th className="px-3 py-2 text-left">
+                <input ref={headBoxRef} type="checkbox" checked={allPicked} onChange={() => onToggleSelectAll!(!allPicked)}
+                       aria-label="보이는 작업 모두 고르기" className="h-4 w-4 cursor-pointer accent-x-blue align-middle" />
+              </th>
+            )}
+            {selectable && selectedIds!.size > 0 && selectionBar ? (
+              <th colSpan={COLS.length + 1} className="px-3 text-left font-normal">{selectionBar}</th>
+            ) : <>
             {COLS.map((c) => {
               const active = !!c.sort && c.sort === sort.key;
               const w = widthFor(c.key);
@@ -196,6 +218,7 @@ export function FlowTable({ rows, total, today, influencerOptions, sort, onSortC
             })}
             {/* colgroup의 채움 칸과 짝을 이루는 빈 헤더 칸 */}
             <th aria-hidden="true" />
+            </>}
           </tr>
         </thead>
         <tbody>
@@ -211,7 +234,16 @@ export function FlowTable({ rows, total, today, influencerOptions, sort, onSortC
             const pe = taskPerfExtra(t, sv?.share ?? null);
             return (
               <tr key={t.id} data-flow-row onClick={() => onRowClick(t)}
-                  className={`h-11 cursor-pointer border-b border-x-border whitespace-nowrap hover:bg-x-hover ${t.id === selectedId ? 'bg-x-blue/5' : ''} ${cancelled ? 'opacity-60' : ''}`}>
+                  className={`h-11 cursor-pointer border-b border-x-border whitespace-nowrap hover:bg-x-hover ${t.id === selectedId || selectedIds?.has(t.id) ? 'bg-x-blue/5' : ''} ${cancelled ? 'opacity-60' : ''}`}>
+                {selectable && (
+                  // 칸 전체를 눌러도 고르기만 한다 — 행 클릭(패널 열기)으로 번지지 않게
+                  <td className="cursor-default px-3" onClick={(e) => { e.stopPropagation(); onToggleSelect!(t.id); }}>
+                    <input type="checkbox" checked={selectedIds!.has(t.id)} readOnly tabIndex={0}
+                           onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); onToggleSelect!(t.id); } }}
+                           aria-label={`${t.influencerHandle ? `@${t.influencerHandle}` : '인플루언서 미정'} ${TASK_TYPE_LABEL[t.type]} 작업 고르기`}
+                           className="pointer-events-none h-4 w-4 accent-x-blue align-middle" />
+                  </td>
+                )}
                 <td className="px-3"><span className={`rounded-full px-2 py-0.5 text-ui ${STAGE_CHIP[stage]}`}>{flowStageLabel(t, stage)}</span></td>
                 <td className="px-3"><span className={`inline-block min-w-[56px] rounded-full px-2 py-0.5 text-center text-ui ${TYPE_CHIP[t.type]}`}>{TASK_TYPE_LABEL[t.type]}</span></td>
                 <td className="px-3">
@@ -241,7 +273,7 @@ export function FlowTable({ rows, total, today, influencerOptions, sort, onSortC
         </tbody>
         <tfoot>
           <tr>
-            <td colSpan={COLS.length + 1} className="px-3 py-2 text-ui text-x-secondary">{footer}</td>
+            <td colSpan={cols.length + 1} className="px-3 py-2 text-ui text-x-secondary">{footer}</td>
           </tr>
         </tfoot>
       </table>

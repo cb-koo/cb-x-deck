@@ -14,7 +14,7 @@ const COST_CURRENCY_KEY = 'campaign-cost-currency';
 import {
   fetchCampaignDetail, patchCampaignApi, closeCampaignApi, deleteCampaignApi, patchInfluencerPricingApi,
   patchDraftApi, deleteDraftApi, rewriteDraftApi, regenPostApi, createTasksApi, refreshCampaignPerfApi,
-  fetchDraftCandidatesApi, createSameVisitTaskApi, undoSameVisitTaskApi,
+  fetchDraftCandidatesApi, createSameVisitTaskApi, undoSameVisitTaskApi, deleteTaskApi,
   type DraftPatchBody, type TaskCreateRequest,
 } from '@/lib/campaignApi';
 import { sameVisitGroups, postNo } from '@/lib/sameVisit';
@@ -48,6 +48,7 @@ import { FlowFilterBar, type FlowSettleLine } from './FlowFilterBar';
 import { fetchPending } from '@/lib/settlementApi';
 import type { PendingRow } from '@/lib/settlementAutoStore';
 import { FlowTable } from './FlowTable';
+import { planBulkDelete, bulkDeleteConfirmMessage, pruneSelection, type BulkDeletePlan } from '@/lib/flowBulkDelete';
 import { FlowCards } from './FlowCards';
 import { TaskPanel, DRAFT_WRITE_LOST_CONFIRM, type FormDraftContext, type PricePrompt } from './TaskPanel';
 import { visitPhaseFromRow, type TaskSectionKey, type TaskSectionPrefs } from '@/lib/taskSectionView';
@@ -668,6 +669,77 @@ export function FlowDetail({ id, linkedTaskId = null, personId = null, personHan
     <FlowRowMenu task={t} today={data?.today ?? ''} on={menuActions} />
   ), [menuActions, data?.today]);
 
+  // ── 여러 개 골라 지우기(ISSUE-018, koo 12-09) — 확인 창 한 번 + 5초 되돌리기(원고 목록 /generate와 같은 방식). ──
+  // 판단(대상·문구·선택 정리)은 flowBulkDelete, 여기는 상태와 서버 호출만. 설계: docs/superpowers/specs/2026-12-09-flow-bulk-delete-design.md
+  // 확인하면 행을 표(data.tasks)에서 바로 빼고(카드 숫자도 함께 움직인다) 5초 뒤 기존 단건 DELETE를 차례로 부른다.
+  // 되돌리기는 서버 호출 없이 뺀 행을 다시 넣는다. 5초 안에 화면을 떠나면(언마운트·새로고침) 대기분을 바로 보낸다.
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set());
+  // 필터·검색·정렬로 화면에서 빠진 행은 선택에서도 뺀다 — 보이지 않는 작업이 함께 지워지지 않게(설계 '실패로 보는 경우')
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 파생 정합 유지(generate/page.tsx 선택 정리와 같은 관례), 바뀔 때만 set
+    setSelectedIds((cur) => pruneSelection(cur, shown.map((t) => t.id)));
+  }, [shown]);
+  const toggleSelect = useCallback((taskId: string) => setSelectedIds((cur) => {
+    const next = new Set(cur);
+    if (!next.delete(taskId)) next.add(taskId);
+    return next;
+  }), []);
+  const toggleSelectAll = useCallback((on: boolean) => setSelectedIds(on ? new Set(shown.map((t) => t.id)) : new Set()), [shown]);
+
+  type PendingBulk = { plan: BulkDeletePlan; removed: CampaignTaskItem[] };
+  const pendingBulkRef = useRef<PendingBulk | null>(null);
+  const bulkTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // 서버에 보낸다 — 차례로(같은 방문 잠금이 겹치지 않게). 끝나면 상세를 다시 읽어 실패한 행이 돌아오게 한다.
+  // 언마운트 뒤에도 불릴 수 있어(캠페인 전환·새로고침) 화면 상태는 건드리되 실패는 조용히 둔다(그때 setState는 무시된다).
+  const flushBulk = useCallback(async (p: PendingBulk) => {
+    const errors: string[] = [];
+    let failed = 0;
+    for (const t of p.plan.targets) {
+      const r = await deleteTaskApi(id, t.id, false, t.withSameVisit);
+      if (!r.ok) { failed += 1; errors.push(r.reservation ? '방문 예약 기록이 있어 행 메뉴에서 한 건씩 지워야 해요' : r.error); }
+    }
+    await load(); onChanged();
+    setDeletionsVersion((v) => v + 1);
+    if (p.plan.keepsDraft) void reloadCandidates();
+    if (failed) show(`작업 ${failed}개는 못 지웠어요 — ${errors[0]}`);
+  }, [id, load, onChanged, reloadCandidates, show]);
+  const flushPendingBulk = useCallback(() => {
+    if (bulkTimerRef.current) { clearTimeout(bulkTimerRef.current); bulkTimerRef.current = null; }
+    const p = pendingBulkRef.current;
+    pendingBulkRef.current = null;
+    if (p) void flushBulk(p);
+  }, [flushBulk]);
+  // 화면을 떠나면 대기분을 바로 보낸다 — 안 그러면 '지웠어요'를 본 뒤 새로고침했을 때 작업이 살아 있다(generate/page.tsx와 같은 이유)
+  const flushPendingBulkRef = useRef(flushPendingBulk);
+  useEffect(() => { flushPendingBulkRef.current = flushPendingBulk; }, [flushPendingBulk]);
+  useEffect(() => {
+    const onLeave = () => flushPendingBulkRef.current();
+    window.addEventListener('beforeunload', onLeave);
+    return () => { window.removeEventListener('beforeunload', onLeave); onLeave(); };
+  }, []);
+  const undoBulk = useCallback(() => {
+    if (bulkTimerRef.current) { clearTimeout(bulkTimerRef.current); bulkTimerRef.current = null; }
+    const p = pendingBulkRef.current;
+    pendingBulkRef.current = null;
+    if (p) setTasks((cur) => [...cur, ...p.removed.filter((x) => !cur.some((c) => c.id === x.id))]);   // 선택은 되살리지 않는다
+  }, [setTasks]);
+  const requestBulkRemove = useCallback(() => {
+    if (!data) return;
+    const plan = planBulkDelete(selectedIds, data.tasks);
+    if (plan.targets.length === 0) { show('방문 예약이 연결된 작업은 행 메뉴에서 한 건씩 지워 주세요'); return; }
+    const hidden = new Set(plan.hiddenIds);
+    if (panelTaskId && hidden.has(panelTaskId) && !confirmLoseDraftFor(panelTaskId)) return;
+    if (!window.confirm(bulkDeleteConfirmMessage(plan))) return;
+    flushPendingBulk();   // 앞선 대기분을 먼저 보낸다
+    const removed = data.tasks.filter((t) => hidden.has(t.id));
+    setTasks((cur) => cur.filter((t) => !hidden.has(t.id)));
+    setSelectedIds(new Set());
+    if (panelTaskId && hidden.has(panelTaskId)) setPanel(null);
+    pendingBulkRef.current = { plan, removed };
+    bulkTimerRef.current = setTimeout(flushPendingBulk, 5000);
+    show(`작업 ${plan.hiddenIds.length}개를 지웠어요`, { actionLabel: '되돌리기', onAction: undoBulk, duration: 5000 });
+  }, [data, selectedIds, panelTaskId, confirmLoseDraftFor, flushPendingBulk, setTasks, show, undoBulk]);
+
   // 오른쪽 패널의 [만들기]/[만들고 하나 더] — 새 작업은 만들기 전까지 로컬 상태로 들고 있다가 한 번에 보낸다
   // (결정 3, b-task-7-brief.md). more가 아니면 방금 만든 작업으로 패널을 전환한다(openPanel). 이 시점의
   // draftWriteDirty는 항상 false다 — 패널이 'new' 모드인 동안은 DraftWrite·DraftGenerate 둘 다 마운트되지
@@ -1154,10 +1226,19 @@ export function FlowDetail({ id, linkedTaskId = null, personId = null, personHan
                          sortNote={sortNote} settle={settle} campaignId={id} />
         </div>
         {/* 패널이 열려 있는 동안 표를 흐리게 — 스크림은 두지 않는다(다른 행을 눌러도 패널이 그 작업으로 바뀌어야 한다, 결정 3) */}
+        {/* 고른 작업이 있을 때만 — 필터 줄과 표 사이(설계 화면). [선택 해제][삭제] 순서는 버튼 순서 규칙([취소성][주요]) */}
+        {selectedIds.size > 0 && (
+          <div className="mt-3 flex h-9 items-center gap-2">
+            <span className="text-ui text-x-secondary">{selectedIds.size}개 골랐어요</span>
+            <Button variant="subtle" onClick={() => setSelectedIds(new Set())} className="h-8 px-3 text-ui">선택 해제</Button>
+            <Button variant="danger" onClick={requestBulkRemove} className="h-8 px-3 text-ui">삭제</Button>
+          </div>
+        )}
         <div className={panelOpen ? 'mt-3.5 opacity-60 transition-opacity' : 'mt-3.5'}>
           <FlowTable rows={shown} total={data.tasks.length} today={data.today} influencerOptions={influencerOptions}
                      sort={sort} onSortChange={setSort} footer={footer}
-                     selectedId={panelTaskId} onRowClick={onRowClick} renderMenu={renderMenu} sameVisit={sameVisitInfo} />
+                     selectedId={panelTaskId} onRowClick={onRowClick} renderMenu={renderMenu} sameVisit={sameVisitInfo}
+                     selectedIds={selectedIds} onToggleSelect={toggleSelect} onToggleSelectAll={toggleSelectAll} />
         </div>
         <TaskDeletionLog campaignId={id} refreshKey={deletionsVersion} />
       </div>

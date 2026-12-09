@@ -5,7 +5,7 @@
 // - 같은 방문의 원래 작업이 대상이면 연결 작업은 원래 작업의 withSameVisit가 함께 지운다 — 따로 DELETE하지 않는다
 //   (따로 부르면 이미 지워진 행이라 실패로 잡힌다). 표에서는 함께 뺀다.
 
-export type BulkTask = { id: string; draftId: string | null; sameVisitOf: string | null; reservation?: 'waiting' | 'confirmed' | null };
+export type BulkTask = { id: string; draftId: string | null; sameVisitOf?: string | null; reservation?: 'waiting' | 'confirmed' | null };
 
 export interface BulkDeletePlan {
   targets: { id: string; withSameVisit: boolean }[];   // 서버에 DELETE를 보낼 작업(차례로)

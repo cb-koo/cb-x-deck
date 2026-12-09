@@ -61,3 +61,15 @@ export function pruneSelection(selected: ReadonlySet<string>, visibleIds: readon
   if ([...selected].every((id) => visible.has(id))) return selected;
   return new Set([...selected].filter((id) => visible.has(id)));
 }
+
+// 페이지를 떠날 때(새로고침·탭 닫기) 보낼 DELETE 주소 — keepalive로 한꺼번에 보낸다. 차례로 보내면 첫 응답을 기다리는 사이
+// 페이지가 내려가 나머지가 나가지 않는다(최종 리뷰 #1). 대상끼리는 서로 다른 원래 작업이라 같은 방문 잠금이 겹치지 않는다.
+// 예약을 함께 지우는 withReservation은 일괄 경로에서 절대 붙이지 않는다.
+export function bulkDeleteUrls(campaignId: string, targets: BulkDeletePlan['targets']): string[] {
+  return targets.map((t) => `/api/campaigns/${campaignId}/tasks/${t.id}${t.withSameVisit ? '?withSameVisit=1' : ''}`);
+}
+
+// 지우기 대기 중인 작업은 다시 읽어 온 목록에서도 뺀다 — 안 그러면 그 사이 다른 동작의 재조회로 '지웠다'던 행이 몇 초간 되살아난다(최종 리뷰 #2).
+export function withoutPending<T extends { id: string }>(rows: T[], pending: ReadonlySet<string>): T[] {
+  return pending.size === 0 ? rows : rows.filter((r) => !pending.has(r.id));
+}

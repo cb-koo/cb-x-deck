@@ -67,7 +67,7 @@ const DATE_TONE: Record<'late' | 'posted' | 'plain' | 'muted' | 'unseen', string
 const COST_TONE: Record<CostCellTone, string> = { plain: 'tabular-nums', muted: 'text-x-muted', struck: 'text-x-muted line-through', unconfirmed: 'tabular-nums text-amber-700', missing: '' };
 const COST_CHIP = 'inline-block rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-ui font-semibold text-amber-700';
 
-export function FlowTable({ rows, total, today, influencerOptions, sort, onSortChange, footer, selectedId, onRowClick, renderMenu, sameVisit, selectedIds, onToggleSelect, onToggleSelectAll }: {
+export function FlowTable({ rows, total, today, influencerOptions, sort, onSortChange, footer, selectedId, onRowClick, renderMenu, sameVisit, selectedIds, onToggleSelect, onToggleSelectAll, selectionBar }: {
   rows: FlowRow[];
   // 같은 방문의 게시물(089) — 캠페인 전체 작업으로 만든 묶음(필터로 줄어든 rows가 아니라). 인플 칸 꼬리표와 CPV 배분에 쓴다
   sameVisit?: Map<string, SameVisitInfo>;
@@ -84,6 +84,7 @@ export function FlowTable({ rows, total, today, influencerOptions, sort, onSortC
   selectedIds?: ReadonlySet<string>;
   onToggleSelect?: (id: string) => void;
   onToggleSelectAll?: (on: boolean) => void;
+  selectionBar?: ReactNode;   // 고른 게 있으면 머리글 자리(체크 칸 오른쪽 전부)에 대신 그린다 — 줄 높이가 같아 행이 밀리지 않는다
 }) {
   const selectable = !!(selectedIds && onToggleSelect && onToggleSelectAll);
   const cols = selectable ? [SELECT_COL, ...COLS] : COLS;
@@ -164,13 +165,16 @@ export function FlowTable({ rows, total, today, influencerOptions, sort, onSortC
           <col />
         </colgroup>
         <thead>
-          <tr className="border-b border-x-border">
+          <tr className="h-10 border-b border-x-border">
             {selectable && (
               <th className="px-3 py-2 text-left">
                 <input ref={headBoxRef} type="checkbox" checked={allPicked} onChange={() => onToggleSelectAll!(!allPicked)}
                        aria-label="보이는 작업 모두 고르기" className="h-4 w-4 cursor-pointer accent-x-blue align-middle" />
               </th>
             )}
+            {selectable && selectedIds!.size > 0 && selectionBar ? (
+              <th colSpan={COLS.length + 1} className="px-3 text-left font-normal">{selectionBar}</th>
+            ) : <>
             {COLS.map((c) => {
               const active = !!c.sort && c.sort === sort.key;
               const w = widthFor(c.key);
@@ -214,6 +218,7 @@ export function FlowTable({ rows, total, today, influencerOptions, sort, onSortC
             })}
             {/* colgroup의 채움 칸과 짝을 이루는 빈 헤더 칸 */}
             <th aria-hidden="true" />
+            </>}
           </tr>
         </thead>
         <tbody>

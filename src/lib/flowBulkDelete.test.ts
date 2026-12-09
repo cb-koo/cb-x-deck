@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { planBulkDelete, bulkDeleteConfirmMessage, pruneSelection, type BulkTask } from './flowBulkDelete.ts';
+import { planBulkDelete, bulkDeleteConfirmMessage, pruneSelection, bulkDeleteUrls, withoutPending, type BulkTask } from './flowBulkDelete.ts';
 
 const t = (id: string, o: Partial<BulkTask> = {}): BulkTask => ({ id, draftId: null, sameVisitOf: null, ...o });
 
@@ -56,4 +56,16 @@ test('pruneSelection drops ids not visible and returns same set when unchanged',
   const s = new Set(['a', 'b']);
   assert.equal(pruneSelection(s, ['a', 'b', 'c']), s);
   assert.deepEqual([...pruneSelection(s, ['a'])], ['a']);
+});
+
+test('bulkDeleteUrls builds one DELETE url per target, never withReservation', () => {
+  const urls = bulkDeleteUrls('c1', [{ id: 'a', withSameVisit: false }, { id: 'o', withSameVisit: true }]);
+  assert.deepEqual(urls, ['/api/campaigns/c1/tasks/a', '/api/campaigns/c1/tasks/o?withSameVisit=1']);
+  assert.ok(urls.every((u) => !u.includes('withReservation')));
+});
+
+test('withoutPending hides pending rows from a reload and keeps the array when nothing is pending', () => {
+  const rows = [t('a'), t('b'), t('c')];
+  assert.deepEqual(withoutPending(rows, new Set(['b'])).map((r) => r.id), ['a', 'c']);
+  assert.equal(withoutPending(rows, new Set()), rows);
 });

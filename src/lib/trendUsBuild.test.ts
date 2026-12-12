@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildUsView } from './trendUsBuild.ts';
+import { buildUsView, type UsKeywordInput } from './trendUsBuild.ts';
 import { GENERAL_ID, CLINIC_ID } from './trendUsConfig.ts';
 
 const S = (v: number) => new Array(48).fill(v);
 const P = (id: string, en: string, o = {}) => ({ id, name: en, en, major: '', middle: '', hidden: false, ref: null, ...o });
-const K = (text: string, procedureId: string | null, source: any, v: number | null, metrics: any = null) => ({ text, procedureId, source, series: v === null ? null : S(v), metrics });
+const K = (text: string, procedureId: string | null, source: UsKeywordInput['source'], v: number | null, metrics: UsKeywordInput['metrics'] = null) => ({ text, procedureId, source, series: v === null ? null : S(v), metrics });
 
 test('korea, shares and shown come from the owned keywords', () => {
   const doc = buildUsView({ fetchedAt: '2026-12-12', months: [], currency: 'KRW', procedures: [P('us-1', 'skin booster'), P('us-2', 'botox')], keywords: [

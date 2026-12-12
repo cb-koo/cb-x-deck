@@ -39,9 +39,9 @@ export interface UsViewDoc {
     us: { now: number; prev: number; yearly: number[]; topGain: string[]; topLoss: string[] };
   };
   categories: { name: string; now: number; prev: number }[];
-  usCandidates: { text: string; now: number; prev: number }[];
+  usCandidates: { text: string; now: number; prev: number; series: number[] }[];
   koreanStyle: { total: number; keywords: Pair[] };
-  discovered: { text: string; avg: number; prev: number; first12: number; emerging: boolean }[];
+  discovered: { text: string; avg: number; prev: number; first12: number; emerging: boolean; series: number[] }[];
   procedures: UsProcRow[];
   general: { keywords: Pair[]; clinics: Pair[]; asks: Record<Ask, { total: number; keywords: Pair[] }> };
   states: StateRow[];
@@ -146,9 +146,9 @@ export function buildUsView(input: { fetchedAt: string; months: string[]; curren
   const names = procs.map((p) => p.en.toLowerCase());
   const loose = kws.filter((k) => !k.procedureId);
   const usCandidates = dedupeExact(loose.filter((k) => k.source === 'idea' && koreaKind(k.text) === null && !ownerOfEn(k.text, names) && avg12(k.series) >= US_DISCOVER_MIN))
-    .map((k) => ({ text: k.text, now: Math.round(avg12(k.series)), prev: Math.round(prev12(k.series)) })).sort((a, b) => b.now - a.now).slice(0, 20);
+    .map((k) => ({ text: k.text, now: Math.round(avg12(k.series)), prev: Math.round(prev12(k.series)), series: k.series })).sort((a, b) => b.now - a.now).slice(0, 20);
   const discovered = dedupeExact(loose.filter(isBound))
-    .map((k) => ({ text: k.text, avg: Math.round(avg12(k.series)), prev: Math.round(prev12(k.series)), first12: Math.round(first12(k.series)), emerging: isEmerging(k.series, EMERGE.kr) }))
+    .map((k) => ({ text: k.text, avg: Math.round(avg12(k.series)), prev: Math.round(prev12(k.series)), first12: Math.round(first12(k.series)), emerging: isEmerging(k.series, EMERGE.kr), series: k.series }))
     .sort((a, b) => b.avg - a.avg).slice(0, 50);
   const styleUniq = dedupeExact(styleKws);
 

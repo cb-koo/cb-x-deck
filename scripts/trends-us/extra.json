@@ -1,0 +1,19 @@
+{
+  "_comment": "일본 목록에 없는 미국 시술(스펙 확인 16·21). 초안 12/12 — koo가 고른다. id는 us-x-<영어 이름>.",
+  "items": [
+    { "en": "co2 laser", "name": "CO2 레이저", "major": "여드름·모공" },
+    { "en": "exosome", "name": "엑소좀", "major": "스킨부스터" },
+    { "en": "emsculpt", "name": "엠스컬프트", "major": "바디" },
+    { "en": "moxi laser", "name": "목시 레이저", "major": "색소·홍조" },
+    { "en": "bbl laser", "name": "BBL 레이저", "major": "색소·홍조" },
+    { "en": "halo laser", "name": "헤일로 레이저", "major": "스킨케어·필링" },
+    { "en": "clear and brilliant", "name": "클리어앤브릴리언트", "major": "스킨케어·필링" },
+    { "en": "potenza", "name": "포텐자", "major": "여드름·모공" },
+    { "en": "glass skin facial", "name": "글래스 스킨 관리", "major": "스킨케어·필링" },
+    { "en": "ipl", "name": "IPL", "major": "색소·홍조" },
+    { "en": "kybella", "name": "카이벨라", "major": "바디" },
+    { "en": "jeuveau", "name": "주보", "major": "톡신·윤곽" },
+    { "en": "daxxify", "name": "닥시파이", "major": "톡신·윤곽" },
+    { "en": "dermaplaning", "name": "더마플래닝", "major": "스킨케어·필링" }
+  ]
+}

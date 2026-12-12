@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { getSql } from './db.ts';
 import { readView, upsertProcedures, updateProcedure } from './trendStore.ts';
 import { addMonths, KpRateLimited, type KpClient, type KpRow } from './trendCollect.ts';
-import { runUsRefresh, usRefreshStatus, rebuildUsView } from './trendUsCollect.ts';
+import { runUsRefresh, usRefreshStatus, rebuildUsView, UsListMissing } from './trendUsCollect.ts';
 import { GENERAL_ID, CLINIC_ID } from './trendUsConfig.ts';
 import type { UsViewDoc } from './trendUsBuild.ts';
 
@@ -161,4 +161,13 @@ test('F5: a loose keyword becomes the name keyword when its procedure is added',
   const [k] = await sql`select procedure_id, source from trend_keyword where market = 'us' and text = 'skin botox'`;
   assert.deepEqual([k.procedure_id, k.source], ['us-t-skinbotox', 'name']);
   assert.equal((await view()).procedures.find((p) => p.id === 'us-t-skinbotox')!.usVolume, 1000);
+});
+
+test('refresh does not start while the US list is empty or missing its bundles', async () => {
+  await sql`delete from trend_procedure where market = 'us'`;
+  await assert.rejects(runUsRefresh(sql, deps, { deadlineMs: 600_000, now: NOW }), UsListMissing);
+  const P = (id: string, en: string) => ({ id, market: 'us', major: '기타', majorOrder: 1, middle: '', name: en, kr: en, jp: en, en, hidden: false });
+  await upsertProcedures(sql, [P('us-t-botox', 'botox')]);                     // 묶음 2개가 아직 없음(등록 중)
+  await assert.rejects(runUsRefresh(sql, deps, { deadlineMs: 600_000, now: NOW }), UsListMissing);
+  assert.equal((await sql`select count(*)::int n from trend_run where market = 'us'`)[0].n, 0);
 });

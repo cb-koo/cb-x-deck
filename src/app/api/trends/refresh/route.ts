@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSql } from '@/lib/db';
 import { requireMember } from '@/lib/authGuard';
-import { runUsRefresh, usRefreshStatus } from '@/lib/trendUsCollect';
+import { runUsRefresh, usRefreshStatus, UsListMissing } from '@/lib/trendUsCollect';
 import { usDepsFromEnv } from '@/lib/trendUsDeps';
 
 // 미국 검색 트렌드 [지금 갱신](스펙 2026-12-12 '수집') — 팀원이 누르거나, 매달 1~2일 DB 예약(scripts/trends-us-cron.sql)이 부른다.
@@ -29,6 +29,10 @@ export async function POST(req: Request) {
     if (gate.response) return gate.response;
   }
   if (!marketOk(req)) return NextResponse.json({ error: 'market=us만 돼요' }, { status: 400 });
-  const r = await runUsRefresh(getSql(), await usDepsFromEnv(), { deadlineMs: 270_000 });
-  return NextResponse.json(r);
+  try {
+    return NextResponse.json(await runUsRefresh(getSql(), await usDepsFromEnv(), { deadlineMs: 270_000 }));
+  } catch (e) {
+    if (e instanceof UsListMissing) return NextResponse.json({ error: e.message }, { status: 409 });
+    throw e;
+  }
 }

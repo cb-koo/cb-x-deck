@@ -14,6 +14,8 @@ const US_LOCAL = words(['near me', 'korean speaking', ...US_CITIES, ...STATES.ma
 const STATE_CODE = new RegExp(`\\b(?:${STATES.map((s) => s.code).join('|')})\\b`); // 대문자일 때만
 const NON_DERM = words(['surgery', 'surgeon', 'rhinoplasty', 'blepharoplasty', 'eyelid', 'nose job', 'jaw', 'breast', 'liposuction', 'facelift', 'dental', 'teeth', 'veneers', 'hair transplant', 'stem cell', 'medical tourism', 'hospital',
   'mounjaro', 'wegovy', 'ozempic', 'zepbound', 'semaglutide', 'tirzepatide']);
+// 시술 이름 자체가 피부과 밖인지(모발이식·체중 감량 약 등) — 미국 합계·분류·순위에서 뺀다
+export const isNonDerm = (text: string) => NON_DERM.test(text);
 const GENERIC = words(['facials?', 'skin treatment', 'skin care', 'skincare', 'glass skin', 'laser treatment', 'laser facial', 'beauty treatment']);
 
 export type KoreaKind = 'product' | 'usLocal' | 'nonDerm' | 'koreanStyle' | 'koreaBound';

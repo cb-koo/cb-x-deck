@@ -1,0 +1,257 @@
+[
+ {
+  "code": "AL",
+  "name": "Alabama",
+  "geo": "21133"
+ },
+ {
+  "code": "AK",
+  "name": "Alaska",
+  "geo": "21132"
+ },
+ {
+  "code": "AZ",
+  "name": "Arizona",
+  "geo": "21136"
+ },
+ {
+  "code": "AR",
+  "name": "Arkansas",
+  "geo": "21135"
+ },
+ {
+  "code": "CA",
+  "name": "California",
+  "geo": "21137"
+ },
+ {
+  "code": "CO",
+  "name": "Colorado",
+  "geo": "21138"
+ },
+ {
+  "code": "CT",
+  "name": "Connecticut",
+  "geo": "21139"
+ },
+ {
+  "code": "DE",
+  "name": "Delaware",
+  "geo": "21141"
+ },
+ {
+  "code": "DC",
+  "name": "District of Columbia",
+  "geo": "21140"
+ },
+ {
+  "code": "FL",
+  "name": "Florida",
+  "geo": "21142"
+ },
+ {
+  "code": "GA",
+  "name": "Georgia",
+  "geo": "21143"
+ },
+ {
+  "code": "HI",
+  "name": "Hawaii",
+  "geo": "21144"
+ },
+ {
+  "code": "ID",
+  "name": "Idaho",
+  "geo": "21146"
+ },
+ {
+  "code": "IL",
+  "name": "Illinois",
+  "geo": "21147"
+ },
+ {
+  "code": "IN",
+  "name": "Indiana",
+  "geo": "21148"
+ },
+ {
+  "code": "IA",
+  "name": "Iowa",
+  "geo": "21145"
+ },
+ {
+  "code": "KS",
+  "name": "Kansas",
+  "geo": "21149"
+ },
+ {
+  "code": "KY",
+  "name": "Kentucky",
+  "geo": "21150"
+ },
+ {
+  "code": "LA",
+  "name": "Louisiana",
+  "geo": "21151"
+ },
+ {
+  "code": "ME",
+  "name": "Maine",
+  "geo": "21154"
+ },
+ {
+  "code": "MD",
+  "name": "Maryland",
+  "geo": "21153"
+ },
+ {
+  "code": "MA",
+  "name": "Massachusetts",
+  "geo": "21152"
+ },
+ {
+  "code": "MI",
+  "name": "Michigan",
+  "geo": "21155"
+ },
+ {
+  "code": "MN",
+  "name": "Minnesota",
+  "geo": "21156"
+ },
+ {
+  "code": "MS",
+  "name": "Mississippi",
+  "geo": "21158"
+ },
+ {
+  "code": "MO",
+  "name": "Missouri",
+  "geo": "21157"
+ },
+ {
+  "code": "MT",
+  "name": "Montana",
+  "geo": "21159"
+ },
+ {
+  "code": "NE",
+  "name": "Nebraska",
+  "geo": "21162"
+ },
+ {
+  "code": "NV",
+  "name": "Nevada",
+  "geo": "21166"
+ },
+ {
+  "code": "NH",
+  "name": "New Hampshire",
+  "geo": "21163"
+ },
+ {
+  "code": "NJ",
+  "name": "New Jersey",
+  "geo": "21164"
+ },
+ {
+  "code": "NM",
+  "name": "New Mexico",
+  "geo": "21165"
+ },
+ {
+  "code": "NY",
+  "name": "New York",
+  "geo": "21167"
+ },
+ {
+  "code": "NC",
+  "name": "North Carolina",
+  "geo": "21160"
+ },
+ {
+  "code": "ND",
+  "name": "North Dakota",
+  "geo": "21161"
+ },
+ {
+  "code": "OH",
+  "name": "Ohio",
+  "geo": "21168"
+ },
+ {
+  "code": "OK",
+  "name": "Oklahoma",
+  "geo": "21169"
+ },
+ {
+  "code": "OR",
+  "name": "Oregon",
+  "geo": "21170"
+ },
+ {
+  "code": "PA",
+  "name": "Pennsylvania",
+  "geo": "21171"
+ },
+ {
+  "code": "RI",
+  "name": "Rhode Island",
+  "geo": "21172"
+ },
+ {
+  "code": "SC",
+  "name": "South Carolina",
+  "geo": "21173"
+ },
+ {
+  "code": "SD",
+  "name": "South Dakota",
+  "geo": "21174"
+ },
+ {
+  "code": "TN",
+  "name": "Tennessee",
+  "geo": "21175"
+ },
+ {
+  "code": "TX",
+  "name": "Texas",
+  "geo": "21176"
+ },
+ {
+  "code": "UT",
+  "name": "Utah",
+  "geo": "21177"
+ },
+ {
+  "code": "VT",
+  "name": "Vermont",
+  "geo": "21179"
+ },
+ {
+  "code": "VA",
+  "name": "Virginia",
+  "geo": "21178"
+ },
+ {
+  "code": "WA",
+  "name": "Washington",
+  "geo": "21180"
+ },
+ {
+  "code": "WV",
+  "name": "West Virginia",
+  "geo": "21183"
+ },
+ {
+  "code": "WI",
+  "name": "Wisconsin",
+  "geo": "21182"
+ },
+ {
+  "code": "WY",
+  "name": "Wyoming",
+  "geo": "21184"
+ }
+]

@@ -1,0 +1,165 @@
+{
+  "_comment": "일본 목록에 없는 미국 이름(스펙 확인 16·21). 12/12 두 모델 검토 반영 — 한국어 이름이 일본 행과 같으면 그 시술로 묶인다(같은 줄). id는 us-x-<영어 이름>.",
+  "items": [
+    {
+      "en": "co2 laser",
+      "name": "CO2레이저",
+      "major": "여드름·모공"
+    },
+    {
+      "en": "jeuveau",
+      "name": "나보타",
+      "major": "톡신·윤곽"
+    },
+    {
+      "en": "letybo",
+      "name": "보툴렉스",
+      "major": "톡신·윤곽"
+    },
+    {
+      "en": "under eye filler",
+      "name": "눈밑필러",
+      "major": "필러·볼륨"
+    },
+    {
+      "en": "marionette lines filler",
+      "name": "입꼬리필러",
+      "major": "필러·볼륨"
+    },
+    {
+      "en": "liquid facelift",
+      "name": "풀페이스필러",
+      "major": "필러·볼륨"
+    },
+    {
+      "en": "liquid rhinoplasty",
+      "name": "코필러",
+      "major": "필러·볼륨"
+    },
+    {
+      "en": "carbon laser peel",
+      "name": "블랙필",
+      "major": "스킨케어·필링"
+    },
+    {
+      "en": "carbon laser facial",
+      "name": "블랙필",
+      "major": "스킨케어·필링"
+    },
+    {
+      "en": "baby botox",
+      "name": "스킨보톡스",
+      "major": "톡신·윤곽"
+    },
+    {
+      "en": "pdo thread lift",
+      "name": "실리프팅",
+      "major": "리프팅"
+    },
+    {
+      "en": "photofacial",
+      "name": "IPL",
+      "major": "색소·홍조"
+    },
+    {
+      "en": "cafe au lait spot removal",
+      "name": "밀크커피반점",
+      "major": "색소·홍조"
+    },
+    {
+      "en": "broken capillaries treatment",
+      "name": "모세혈관확장증",
+      "major": "색소·홍조"
+    },
+    {
+      "en": "potenza",
+      "name": "포텐자",
+      "major": "여드름·모공"
+    },
+    {
+      "en": "emsculpt",
+      "name": "엠스컬프트",
+      "major": "바디"
+    },
+    {
+      "en": "moxi laser",
+      "name": "목시 레이저",
+      "major": "색소·홍조"
+    },
+    {
+      "en": "bbl laser",
+      "name": "BBL 레이저",
+      "major": "색소·홍조"
+    },
+    {
+      "en": "halo laser",
+      "name": "헤일로 레이저",
+      "major": "스킨케어·필링"
+    },
+    {
+      "en": "clear and brilliant",
+      "name": "클리어앤브릴리언트",
+      "major": "스킨케어·필링"
+    },
+    {
+      "en": "brilliant and clear laser",
+      "name": "클리어앤브릴리언트",
+      "major": "스킨케어·필링"
+    },
+    {
+      "en": "glass skin facial",
+      "name": "글래스 스킨 관리",
+      "major": "스킨케어·필링"
+    },
+    {
+      "en": "kybella",
+      "name": "카이벨라",
+      "major": "톡신·윤곽"
+    },
+    {
+      "en": "daxxify",
+      "name": "닥시파이",
+      "major": "톡신·윤곽"
+    },
+    {
+      "en": "dermaplaning",
+      "name": "더마플래닝",
+      "major": "스킨케어·필링"
+    },
+    {
+      "en": "rf microneedling",
+      "name": "RF 마이크로니들링",
+      "major": "여드름·모공"
+    },
+    {
+      "en": "polynucleotides",
+      "name": "폴리뉴클레오타이드",
+      "major": "스킨부스터"
+    },
+    {
+      "en": "rha filler",
+      "name": "RHA 필러",
+      "major": "필러·볼륨"
+    },
+    {
+      "en": "aviclear",
+      "name": "아비클리어",
+      "major": "여드름·모공"
+    },
+    {
+      "en": "bb glow",
+      "name": "BB글로우",
+      "major": "스킨케어·필링"
+    },
+    {
+      "en": "vi peel",
+      "name": "VI 필",
+      "major": "스킨케어·필링"
+    },
+    {
+      "en": "diamondglow",
+      "name": "다이아몬드글로우",
+      "major": "스킨케어·필링"
+    }
+  ]
+}

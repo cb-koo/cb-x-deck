@@ -62,7 +62,9 @@ export function Sidebar({ wsId, wsError = false, onRetryWs }: {
   // 시장 조사 — 검색 트렌드(일본 수요) + 클리닉 지도(병원 공급) + X 게시물(덱·브리핑·보관함)
   const marketNav = [
     // 검색 트렌드 — 일본에서 시술을 얼마나 찾는지(수요·트렌드)(스펙 2026-10-13 §5)
-    { href: '/trends', label: '검색 트렌드', Ic: TrendIcon },
+    { href: '/trends', label: '일본 검색 트렌드', Ic: TrendIcon },
+    // 미국 검색 트렌드 — 미국 시장 흐름과 한국에서 받으려는 미국 검색(스펙 2026-12-12)
+    { href: '/trends/us', label: '미국 검색 트렌드', Ic: TrendIcon },
     // 클리닉 지도 — 어느 병원이 외국인 매출을 얼마나 내는지(공급)(스펙 2026-10-17 §2)
     { href: '/market-map', label: '클리닉 지도', Ic: MapPinIcon },
   ];

@@ -30,3 +30,14 @@ test('창에 맞춘 검색량 — 한 달이라도 비면 값 없음', () => {
   assert.equal(toSeries(r, '2026-05', '2026-08'), null);
   assert.equal(toSeries(undefined, '2026-06', '2026-08'), null);
 });
+
+test('parseKpRow keeps bid and competition when present', () => {
+  const r = parseKpRow({ text: 'botox', keywordMetrics: { competition: 'HIGH', lowTopOfPageBidMicros: '1500000', highTopOfPageBidMicros: '6200000',
+    monthlySearchVolumes: [{ year: 2026, month: 'NOVEMBER', monthlySearches: '165000' }] } } as never);
+  assert.deepEqual(r.bid, { low: 1.5, high: 6.2 });
+  assert.equal(r.competition, 'HIGH');
+});
+
+test('parseKpRow leaves bid null when the response has none', () => {
+  assert.equal(parseKpRow({ text: 'x' }).bid ?? null, null);
+});

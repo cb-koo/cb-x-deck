@@ -74,7 +74,7 @@ export function CategoryBars({ cats, series }: { cats: { name: string; now: numb
   return (
     <div className="space-y-1">
       {cats.map((c) => {
-        const g = c.now - c.prev, w = (Math.abs(g) / max) * 50;
+        const g = c.now - c.prev, w = (Math.abs(g) / max) * 36;   // 반쪽(50%) 중 36%까지 — 값 글자 자리를 남긴다
         const label = `${g > 0 ? '+' : ''}${fmtVolume(g)} (${c.prev ? `${g >= 0 ? '+' : '−'}${Math.abs(Math.round((g / c.prev) * 100))}%` : '—'})`;
         return (
           <div key={c.name} className="flex h-7 items-center gap-3" onMouseMove={(e) => tip.show(e, <><b>{c.name}</b><br />월 {fmtVolume(c.prev)} → {fmtVolume(c.now)}</>)} onMouseLeave={tip.hide}>

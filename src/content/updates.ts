@@ -13,7 +13,7 @@ export type UpdateEntry = {
 
 export const UPDATES: UpdateEntry[] = [
   {
-    date: '2026-12-14', type: '새 기능',
+    date: '2026-12-12', type: '새 기능',
     title: '미국 검색 트렌드를 볼 수 있어요',
     summary: '미국 마케팅 제안이 들어오면 미국에서 어떤 피부 시술을 더 찾고 덜 찾는지, 그중 한국에서 받으려는 검색이 얼마나 되는지를 한 화면에서 봐요.',
     bullets: [

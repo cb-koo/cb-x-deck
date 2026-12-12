@@ -72,3 +72,40 @@ test('a homonym name alone is not procedure demand', () => {
   const doc = buildUsView({ fetchedAt: '', months: [], currency: 'KRW', procedures: [P('us-9', 'potenza')], keywords: [K('potenza', 'us-9', 'name', 5500), K('potenza korea', 'us-9', 'korea', 30)] });
   assert.equal(doc.procedures[0].usVolume, null);   // 이름 단독은 타이어 검색
 });
+
+// 12/12 검토: 일본 목록은 한 시술에 검색어 여러 행(써마지 = thermage, thermage flx …)이다. 미국판도 한국어 이름으로 묶어 한 줄로 보인다.
+test('rows with the same Korean name become one row; identical series count once', () => {
+  const doc = buildUsView({ fetchedAt: '', months: [], currency: 'KRW', procedures: [
+    P('us-a', 'thermage eyes', { name: '아이써마지' }), P('us-b', 'eye thermage', { name: '아이써마지' }),
+    P('us-c', 'thermage', { name: '써마지' }), P('us-d', 'thermage flx', { name: '써마지' }),
+  ], keywords: [
+    K('thermage eyes', 'us-a', 'name', 800), K('eye thermage', 'us-b', 'name', 800),
+    K('thermage', 'us-c', 'name', 12000), K('thermage flx', 'us-d', 'name', 3000),
+    K('thermage korea', 'us-c', 'korea', 300), K('thermage flx korea', 'us-d', 'korea', 90), K('korea thermage flx', 'us-d', 'korea', 90),
+  ] });
+  assert.equal(doc.procedures.length, 2);
+  const eyes = doc.procedures.find((r) => r.name === '아이써마지')!;
+  assert.equal(eyes.usVolume, 800);                       // 같은 4년치는 한 번
+  const th = doc.procedures.find((r) => r.name === '써마지')!;
+  assert.equal(th.en, 'thermage');                        // 대표 이름 = 검색량이 가장 큰 것
+  assert.deepEqual(th.terms, ['thermage', 'thermage flx']);
+  assert.equal(th.usVolume, 15000);
+  assert.equal(th.korea, 390);                            // 어순 쌍은 한 번, 이름끼리는 더함
+  assert.equal(doc.summary.us.now, 15800);
+});
+
+// 12/12 검토: 미국 행 id('us-p100')로는 분류표가 안 걸려 고민어가 '기타'로, 다른 과 시술이 피부과로 섞였다
+test('the taxonomy decides what counts in the US total; concern searches are a separate line', () => {
+  const doc = buildUsView({ fetchedAt: '', months: [], currency: 'KRW', procedures: [
+    P('us-p100', 'neck wrinkles', { name: '주름' }), P('us-p298', 'stem cell iv', { name: '줄기세포정맥' }), P('us-x-daxxify', 'daxxify', { name: '닥시파이', major: '톡신·윤곽' }),
+  ], keywords: [K('neck wrinkles', 'us-p100', 'name', 5000), K('stem cell iv', 'us-p298', 'name', 2000), K('daxxify', 'us-x-daxxify', 'name', 9000)] });
+  const by = (n: string) => doc.procedures.find((r) => r.name === n)!;
+  assert.equal(by('주름').category, '피부 고민');
+  assert.equal(by('주름').derm, false);
+  assert.equal(by('줄기세포정맥').derm, false);
+  assert.equal(by('닥시파이').derm, true);
+  assert.equal(doc.summary.us.now, 9000);
+  assert.equal(doc.summary.us.rows, 1);
+  assert.deepEqual(doc.summary.us.concern, { now: 5000, prev: 5000 });
+  assert.deepEqual(doc.categories.map((c) => c.name), ['톡신·윤곽']);
+});

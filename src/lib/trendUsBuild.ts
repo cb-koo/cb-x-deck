@@ -1,9 +1,9 @@
 // 미국 검색 트렌드 완성본(스펙 2026-12-12 '계산 규칙') — 순수 함수. DB에서 읽은 시술·검색어로 화면이 쓸 문서 하나를 만든다.
-import { classify } from './procedureTaxonomy.ts';
+import { classifyUs } from './trendUsList.ts';
 import { SHOW_MIN, GENERAL_ID, CLINIC_ID, EMERGE, RECENT_MIN, US_DISCOVER_MIN } from './trendUsConfig.ts';
 import {
   koreaKind, abroadCountry, isCost, askOf, ownerOfEn, isHomonymName, countsAsProcedure, isNonDerm, dedupeExact,
-  avg12, avg3, yoy, yearlyAvgs, recentChange, burstRange, share3, isEmerging, artifactAt, seasonByYear, type Ask,
+  inUsTotal, avg12, avg3, yoy, yearlyAvgs, recentChange, burstRange, share3, isEmerging, artifactAt, seasonByYear, type Ask,
 } from './trendUsRules.ts';
 
 export type Pair = [text: string, avg: number];
@@ -17,6 +17,8 @@ export interface UsKeywordInput {
 type Recent = ReturnType<typeof recentChange>;
 export interface UsProcRow {
   id: string; name: string; en: string; category: string;
+  derm: boolean;      // 미국 합계에 넣는 피부과 시술(분류표 기준)
+  terms: string[];    // 이 행에 묶인 미국 이름들
   usVolume: number | null; usSeries: number[] | null; yoy: number | null;
   korea: number; koreaShare: number | null; costShare: number | null;
   bid: { low: number; high: number } | null;
@@ -36,7 +38,7 @@ export interface UsViewDoc {
     yearly: number[]; seasonKr: { label: string; values: (number | null)[] }[];
     yoy: number | null; times3y: number | null; growthTop: [en: string, share: number][];
     top5Share: number; top5: string[];
-    us: { now: number; prev: number; yearly: number[]; topGain: string[]; topLoss: string[] };
+    us: { now: number; prev: number; rows: number; concern: { now: number; prev: number }; yearly: number[]; topGain: string[]; topLoss: string[] };
   };
   categories: { name: string; now: number; prev: number }[];
   usCandidates: { text: string; now: number; prev: number; series: number[] }[];
@@ -68,35 +70,53 @@ export function buildUsView(input: { fetchedAt: string; months: string[]; curren
   for (const k of kws) if (k.procedureId) byProc.set(k.procedureId, [...(byProc.get(k.procedureId) ?? []), k]);
 
   const procs = input.procedures.filter((p) => !p.hidden && p.id !== GENERAL_ID && p.id !== CLINIC_ID);
-  const nameByProc = new Map<string, K | null>();
+  // 한 행 = 한 시술(분류 + 한국어 이름). 같은 시술의 미국 이름 여러 개(thermage, thermage flx …)를 한 줄로 묶는다 — 일본판과 같은 단위(12/12 검토)
+  const groups = new Map<string, UsProcInput[]>();
+  for (const p of procs) { const key = `${classifyUs(p).category}|${p.name}`; groups.set(key, [...(groups.get(key) ?? []), p]); }
+  const nameByProc = new Map<string, K[]>();
   const koreaByProc = new Map<string, K[]>();
-  const rows: UsProcRow[] = procs.map((p) => {
-    const own = byProc.get(p.id) ?? [];
-    const en = p.en.toLowerCase();
-    const nameKw = own.find((k) => k.source === 'name' && k.text.toLowerCase() === en) ?? own.find((k) => k.source === 'name') ?? null;
-    const nameRaw = input.keywords.find((k) => k.procedureId === p.id && k.source === 'name') ?? null;
-    // 동음이의 이름은 단독 검색을 시술 수요로 세지 않는다(potenza = 타이어)
-    const nameUsable = nameKw && !isHomonymName(en) ? nameKw : null;
-    nameByProc.set(p.id, nameUsable);
-    const usSeries = nameUsable?.series ?? null;
+  const memberEns = new Map<string, string[]>();
+  const memberIds = new Map<string, string[]>();
+  const procsOf = (id: string) => memberIds.get(id) ?? [id];
+  const rows: UsProcRow[] = [...groups.values()].map((ms) => {
+    const head = ms[0];
+    const parts = ms.map((p) => {
+      const own = byProc.get(p.id) ?? [];
+      const en = p.en.toLowerCase();
+      const nameKw = own.find((k) => k.source === 'name' && k.text.toLowerCase() === en) ?? own.find((k) => k.source === 'name') ?? null;
+      const nameRaw = input.keywords.find((k) => k.procedureId === p.id && k.source === 'name') ?? null;
+      // 동음이의 이름은 단독 검색을 시술 수요로 세지 않는다(potenza = 타이어)
+      const nameUsable = nameKw && !isHomonymName(en) ? nameKw : null;
+      return { p, own, en, nameUsable, nameRaw };
+    });
+    // 대표 이름 = 이름 검색량이 가장 큰 것(없으면 첫 행)
+    const lead = [...parts].sort((a, b) => avg12(b.nameUsable?.series ?? null) - avg12(a.nameUsable?.series ?? null))[0];
+    const nameKws = dedupeExact(parts.flatMap((x) => (x.nameUsable ? [x.nameUsable] : [])));
+    nameByProc.set(head.id, nameKws);
+    memberEns.set(head.id, parts.map((x) => x.en));
+    memberIds.set(head.id, ms.map((p) => p.id));
+    const usSeries = nameKws.length ? sumSeries(nameKws.map((k) => k.series), len) : null;
     const usVolume = usSeries ? Math.round(avg12(usSeries)) : null;
-    const kor = dedupeExact(own.filter((k) => isBound(k) && countsAsProcedure(k.text, en)));
-    koreaByProc.set(p.id, kor);
+    const all = (f: (k: K, en: string) => boolean) => dedupeExact(parts.flatMap((x) => x.own.filter((k) => f(k, x.en))));
+    const kor = all((k, en) => isBound(k) && countsAsProcedure(k.text, en));
+    koreaByProc.set(head.id, kor);
     const koreaSeries = sumSeries(kor.map((k) => k.series), len);
     const korea = Math.round(avg12(koreaSeries));
-    const local = dedupeExact(own.filter((k) => koreaKind(k.text) === 'usLocal'));
-    const cost = dedupeExact(own.filter((k) => k.source === 'template' && isCost(k.text) && koreaKind(k.text) === null && !abroadCountry(k.text)));
+    const local = all((k) => koreaKind(k.text) === 'usLocal');
+    const cost = all((k) => k.source === 'template' && isCost(k.text) && koreaKind(k.text) === null && !abroadCountry(k.text));
     const costAvg = cost.reduce((s, k) => s + avg12(k.series), 0);
-    const siblings = own.filter((k) => /\b(near me|cost|price)$/i.test(k.text) && koreaKind(k.text) === null).map((k) => k.series);
+    const siblings = parts.flatMap((x) => x.own).filter((k) => /\b(near me|cost|price)$/i.test(k.text) && koreaKind(k.text) === null).map((k) => k.series);
     const share = usVolume ? r3(korea / usVolume) : null;
-    const topKw = own.filter((k) => koreaKind(k.text) === null && !abroadCountry(k.text) && countsAsProcedure(k.text, en));
+    const topKw = all((k, en) => koreaKind(k.text) === null && !abroadCountry(k.text) && countsAsProcedure(k.text, en));
     const bigKorea = [...kor].sort((a, b) => avg12(b.series) - avg12(a.series))[0];
+    const tax = classifyUs(head);
+    // 미국 합계에 넣는 피부과 시술: 분류표 유형이 시술·시술 통칭이고 진료 영역이 피부과 일반(일본판 '피부과 시술만 보기'와 같은 기준). 분류표에 없는 미국 추가 시술은 이름으로만 판정.
+    const derm = parts.every((x) => !isNonDerm(x.en)) && (tax.type === null || ((tax.type === '시술' || tax.type === '시술 통칭') && tax.area === '피부과 일반'));
     return {
-      id: p.id, name: p.name, en: p.en,
-      category: classify({ id: p.id, jp: p.en, major: p.major, middle: p.middle, name: p.name }).category,
+      id: head.id, name: head.name, en: lead.p.en, category: tax.category, derm, terms: [lead, ...parts.filter((x) => x !== lead)].map((x) => x.p.en),
       usVolume, usSeries, yoy: yoy(usSeries),
       korea, koreaShare: share, costShare: usVolume ? r3(costAvg / usVolume) : null,
-      bid: nameRaw?.metrics?.bid ?? null,
+      bid: lead.nameRaw?.metrics?.bid ?? null,
       koreaKeywords: pairs(kor), topKeywords: pairs(topKw), suggest: bigKorea?.metrics?.suggest ?? [],
       localRef: Math.round(local.reduce((s, k) => s + avg12(k.series), 0)),
       usPrev: usSeries ? Math.round(prev12(usSeries)) : null, usOld: usSeries ? Math.round(first12(usSeries)) : null,
@@ -105,7 +125,7 @@ export function buildUsView(input: { fetchedAt: string; months: string[]; curren
       koreaSeries, korea3: Math.round(avg3(koreaSeries)), koreaYoy: yoy(koreaSeries), burst: burstRange(koreaSeries),
       recentUs: recentChange(usSeries, RECENT_MIN.us), recentKr: recentChange(koreaSeries, RECENT_MIN.kr),
       shareSeries: usSeries ? share3(koreaSeries, usSeries) : [],
-      states: [], ref: p.ref, shown: korea >= SHOW_MIN,
+      states: [], ref: ms.find((p) => p.ref)?.ref ?? null, shown: korea >= SHOW_MIN,
     };
   });
 
@@ -126,15 +146,17 @@ export function buildUsView(input: { fetchedAt: string; months: string[]; curren
   // 해외 한 줄: 표에 보이는 시술만, '시술 + 나라' 검색
   const abroad = { korea: 0, mexico: 0, turkey: 0, thailand: 0, colombia: 0 };
   for (const r of rows.filter((x) => x.shown)) {
-    const own = byProc.get(r.id) ?? [];
-    const en = r.en.toLowerCase();
-    const kOnly = dedupeExact(own.filter((k) => [`${en} korea`, `${en} in korea`, `korea ${en}`].includes(k.text.toLowerCase())));
+    const own = procsOf(r.id).flatMap((id) => byProc.get(id) ?? []);
+    const combos = new Set((memberEns.get(r.id) ?? []).flatMap((en) => [`${en} korea`, `${en} in korea`, `korea ${en}`]));
+    const kOnly = dedupeExact(own.filter((k) => combos.has(k.text.toLowerCase())));
     abroad.korea += sumAvg(kOnly);
     for (const c of ['mexico', 'turkey', 'thailand', 'colombia'] as const) abroad[c] += sumAvg(dedupeExact(own.filter((k) => abroadCountry(k.text) === c)));
   }
 
   // ── 미국 전체(피부과 밖·측정 변화 의심 제외) ──
-  const usOk = rows.filter((r) => r.usSeries && r.artifact === null && !isNonDerm(r.en));
+  const usOk = rows.filter(inUsTotal);
+  const concernRows = rows.filter((r) => r.usSeries && r.artifact === null && r.category === '피부 고민');
+  const concern = { now: concernRows.reduce((s, r) => s + r.usVolume!, 0), prev: concernRows.reduce((s, r) => s + r.usPrev!, 0) };
   const usTotal = sumSeries(usOk.map((r) => r.usSeries!), len);
   const usNow = Math.round(avg12(usTotal)), usPrev = Math.round(prev12(usTotal));
   const byGain = [...usOk].sort((a, b) => (b.usVolume! - b.usPrev!) - (a.usVolume! - a.usPrev!));
@@ -166,7 +188,7 @@ export function buildUsView(input: { fetchedAt: string; months: string[]; curren
     return [...km.keys()].map((c): StateRow => { const kp = (km.get(c) ?? 0) / kt, bp = (bm.get(c) ?? 0) / bt; return [c, r3(kp), r3(bp), bp ? r3(kp / bp) : 0]; }).sort((a, b) => b[1] - a[1]);
   };
   const korStates = (id: string) => (koreaByProc.get(id) ?? []).filter((k) => k.metrics?.states);
-  const baseStates = (id: string) => { const n = nameByProc.get(id); return n?.metrics?.states ? [n] : []; };
+  const baseStates = (id: string) => (nameByProc.get(id) ?? []).filter((n) => n.metrics?.states);
   const withStates = rows.filter((r) => korStates(r.id).length);
   for (const r of withStates) r.states = stateRows(korStates(r.id), baseStates(r.id)).slice(0, 3);
   const states = stateRows(withStates.flatMap((r) => korStates(r.id)), withStates.flatMap((r) => baseStates(r.id)));
@@ -177,7 +199,7 @@ export function buildUsView(input: { fetchedAt: string; months: string[]; curren
       koreaMax: named + general + clinics, named, general, clinics, abroad,
       yearly, seasonKr: seasonByYear(krTotal, months), yoy: yoy(krTotal), times3y: yearly[0] ? Math.round((yearly[3] / yearly[0]) * 100) / 100 : null,
       growthTop, top5Share: named ? r3(top5.reduce((s, r) => s + r.korea, 0) / named) : 0, top5: top5.map((r) => r.en),
-      us: { now: usNow, prev: usPrev, yearly: yearlyAvgs(usTotal), topGain: byGain.slice(0, 3).map((r) => r.en), topLoss: byGain.slice(-3).reverse().map((r) => r.en) },
+      us: { now: usNow, prev: usPrev, rows: usOk.length, concern, yearly: yearlyAvgs(usTotal), topGain: byGain.slice(0, 3).map((r) => r.en), topLoss: byGain.slice(-3).reverse().map((r) => r.en) },
     },
     categories, usCandidates,
     koreanStyle: { total: sumAvg(styleUniq), keywords: pairs(styleUniq) },

@@ -8,6 +8,7 @@ import { useToast } from '@/lib/toastContext';
 import type { UsViewDoc } from '@/lib/trendUsBuild';
 import type { UsStep } from '@/lib/trendUsCollect';
 import { fmtVolume, heroLines, abroadLine, movers, mapLabels, parsePicked, pickedQuery, changeCell } from '@/lib/trendUsView';
+import { inUsTotal } from '@/lib/trendUsRules';
 import { TREND_EVENTS, GENERAL_ID } from '@/lib/trendUsConfig';
 import { HeroLine, CategoryBars, ProcMap, SeasonDots, Spark } from './UsCharts';
 import { CARD, H3, Q, MoverList, moverRow, ProcTable, Detail, AddModal, General, StatesCard, Legend, Chip } from './UsParts';
@@ -100,7 +101,7 @@ export function UsTrends() {
     const usRows = rows.filter((r) => r.usVolume != null && keep(r)).sort((a, b) => b.usVolume! - a.usVolume!);
     const krRows = rows.filter((r) => (r.shown || picked) && keep(r));
     const m = movers(rows, 10);
-    const okRows = rows.filter((r) => r.usSeries && r.artifact == null);
+    const okRows = rows.filter(inUsTotal);
     const recent = okRows.filter((r) => r.recentUs);
     const catSeries: Record<string, number[]> = {};
     for (const r of okRows) catSeries[r.category] = (catSeries[r.category] ?? new Array(r.usSeries!.length).fill(0)).map((v, i) => v + r.usSeries![i]);
@@ -172,7 +173,7 @@ export function UsTrends() {
       <div className="mb-6 grid gap-4 md:grid-cols-2">
         <div className={`${CARD} grid grid-cols-[minmax(0,1fr)_230px] items-end gap-4`}>
           <div>
-            <div className="text-[13px] text-x-secondary">미국 피부 시술 검색(목록 {view.rows.filter((r) => r.usSeries && r.artifact == null).length}개 합)<InfoTip text="시술 목록에 있는 이름 검색의 합이에요. 목록 밖 시술, 피부과 밖 시술, 측정 변화 의심은 빠져요." /></div>
+            <div className="text-[13px] text-x-secondary">미국 피부 시술 검색(시술 {s.us.rows}개 합)<InfoTip text="시술 목록에 있는 이름 검색의 합이에요. 시술 분류표 기준 피부과 시술만 세요. 고민 검색(주름, 홍조 등), 다른 과 시술, 측정 변화 의심은 빠져요." /></div>
             <div className="text-[28px] font-bold tracking-tight">월 {fmtVolume(s.us.now)}회</div>
             {usChange != null && <div className="mb-2 text-[14px] font-medium">1년 전보다 {usChange >= 0 ? '+' : '−'}{Math.abs(Math.round(usChange))}%</div>}
             <div className="text-[13.5px] leading-7"><span className="mr-1.5 text-x-muted">증가</span>{s.us.topGain.map((en) => `${en} ${changeCell(byEn(en)?.usVolume ?? null, byEn(en)?.usPrev ?? null).split(' ')[0]}`).join(', ')}<br />
@@ -202,7 +203,8 @@ export function UsTrends() {
       {tab === 'us' ? (
         <div className="space-y-4">
           <div className={CARD}><h3 className={H3}>분류별 1년 변화</h3><div className={Q}>월평균, 최근 12개월 − 직전 12개월. 이름 옆 그림은 4년 추이</div>
-            <div className="mt-3"><CategoryBars cats={doc.categories} series={view.catSeries} /></div></div>
+            <div className="mt-3"><CategoryBars cats={doc.categories} series={view.catSeries} /></div>
+            {s.us.concern.now > 0 && <div className="mt-3 border-t border-x-border pt-2.5 text-[13.5px]"><span className="mr-1.5 text-x-muted">합계 밖</span>피부 고민 검색(주름, 홍조 등) 월 {fmtVolume(s.us.concern.now)}, 1년 {changeCell(s.us.concern.now, s.us.concern.prev)}</div>}</div>
           <div className="grid gap-4 md:grid-cols-2">
             <div className={CARD}><h3 className={H3}>많이 는 시술</h3><div className={Q}>1년 증가량 순</div><Legend kind="24" />
               <MoverList head={['시술', '추이 24개월', '지금(월)', '1년 변화']} rows={view.m.gain.map((r) => moverRow(r, pick))} /></div>
@@ -266,7 +268,7 @@ export function UsTrends() {
 function PickDialog({ rows, initial, onClose, onApply }: { rows: UsViewDoc['procedures']; initial: Set<string> | null; onClose: () => void; onApply: (ids: Set<string> | null) => void }) {
   const [q, setQ] = useState('');
   const [draft, setDraft] = useState(new Set(initial ?? []));
-  const list = rows.filter((r) => r.usVolume != null).sort((a, b) => b.usVolume! - a.usVolume!).filter((r) => !q || r.en.includes(q.toLowerCase()) || r.name.includes(q)).slice(0, 80);
+  const list = rows.filter((r) => r.usVolume != null).sort((a, b) => b.usVolume! - a.usVolume!).filter((r) => !q || r.terms.some((t) => t.includes(q.toLowerCase())) || r.name.includes(q)).slice(0, 80);
   return (
     <div className="fixed inset-0 z-40 flex items-start justify-center bg-black/35 pt-20" onClick={onClose}>
       <div className="w-[380px] max-w-[calc(100%-32px)] rounded-xl bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>

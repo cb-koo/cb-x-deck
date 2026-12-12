@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { koreaKind, askOf, isCost, ownerOfEn, countsAsProcedure, dedupeExact, yoy, recentChange, burstRange, seasonIndex, seasonByYear, steadyMonths, yearlyAvgs, share3, isEmerging, artifactAt, changeText, abroadCountry } from './trendUsRules.ts';
+import { koreaKind, askOf, isCost, ownerOfEn, countsAsProcedure, dedupeExact, yoy, recentChange, burstRange, seasonIndex, seasonByYear, steadyMonths, yearlyAvgs, share3, isEmerging, artifactAt, changeText, abroadCountry, isNonDerm } from './trendUsRules.ts';
 
 test('koreaKind sorts real keywords', () => {
   assert.equal(koreaKind('botox in korea'), 'koreaBound');
@@ -94,4 +94,11 @@ test('abroadCountry', () => {
   assert.equal(abroadCountry('botox in mexico'), 'mexico');
   assert.equal(abroadCountry('hair transplant turkey'), 'turkey');
   assert.equal(abroadCountry('botox'), null);
+});
+test('injectable look-alikes of surgery stay in dermatology', () => {
+  assert.equal(isNonDerm('liquid rhinoplasty'), false);
+  assert.equal(isNonDerm('non surgical facelift'), false);
+  assert.equal(isNonDerm('liquid facelift korea'), false);
+  assert.equal(isNonDerm('rhinoplasty korea'), true);
+  assert.equal(koreaKind('liquid rhinoplasty korea'), 'koreaBound');
 });

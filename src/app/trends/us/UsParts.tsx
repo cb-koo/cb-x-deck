@@ -132,7 +132,7 @@ export function Detail({ r, doc, events, onClose, onSaved }: { r: UsProcRow; doc
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="text-[17px] font-semibold"><Name r={r} />{r.artifact != null && <Chip>측정 변화 의심</Chip>}</h2>
-          <div className="text-[13px] text-x-muted">{r.category}</div>
+          <div className="text-[13px] text-x-muted">{r.category}{r.terms.length > 1 && <>, 묶은 이름 {r.terms.join(', ')}</>}</div>
         </div>
         <button type="button" aria-label="닫기 (Esc)" onClick={onClose} className="rounded-md px-2 py-1 text-x-muted hover:bg-x-hover">✕</button>
       </div>

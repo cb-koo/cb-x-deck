@@ -1,7 +1,7 @@
 // 미국 검색 트렌드 화면의 문구·정렬·표기(순수 함수) — 화면 컴포넌트는 이 결과를 그리기만 한다.
 // 문구 원칙(스펙 2026-12-12): 라벨은 명사, 숫자 묶음은 '라벨 값' 줄, 상세 첫 문장은 이야기가 있을 때만.
 import type { UsProcRow, UsViewDoc } from './trendUsBuild.ts';
-import { fmtCount, ratioText, changeText, isEmerging, isNonDerm, type recentChange } from './trendUsRules.ts';
+import { fmtCount, ratioText, changeText, isEmerging, inUsTotal, type recentChange } from './trendUsRules.ts';
 import { EMERGE } from './trendUsConfig.ts';
 
 export const fmtVolume = (n: number | null | undefined) => (n == null ? '—' : fmtCount(n));
@@ -93,9 +93,9 @@ export function visibleRows(rows: UsProcRow[], o: { category: string | null; pic
   return rows.filter((r) => (!o.category || r.category === o.category) && (o.picked ? o.picked.has(r.id) : o.showAll || r.shown));
 }
 
-// 미국 시장 흐름: 늘어난 수 순(측정 변화 의심, 피부과 밖 제외)
+// 미국 시장 흐름: 늘어난 수 순(측정 변화 의심, 분류표 기준 피부과 밖 제외)
 export function movers(rows: UsProcRow[], n: number): { gain: UsProcRow[]; loss: UsProcRow[]; emerging: UsProcRow[] } {
-  const ok = rows.filter((r) => r.usSeries && r.usVolume != null && r.usPrev != null && r.artifact == null && !isNonDerm(r.en));
+  const ok = rows.filter((r) => inUsTotal(r) && r.usVolume != null && r.usPrev != null);
   const g = (r: UsProcRow) => r.usVolume! - r.usPrev!;
   return {
     gain: ok.filter((r) => g(r) > 0).sort((a, b) => g(b) - g(a)).slice(0, n),

@@ -73,7 +73,7 @@ export function checkUsList(rows: UsListRow[], opts: { jpIds: Set<string>; nameK
     else if (t.area === '다른 과') add('warn', 'taxonomy-area', r, "분류표 진료 영역 '다른 과'");
     if (LOCAL_ALIAS.test(r.en)) add('warn', 'local-alias', r, '한국·일본식 별칭 — 미국에서 쓰는 이름인지 확인');
     if (SHORT_ACRONYM.test(r.en) && !KNOWN_SHORT.has(r.en)) add('warn', 'short-acronym', r, '짧은 약어 단독 — 다른 뜻 검색이 섞이기 쉬움(맥락 말을 붙인 검색어 권장)');
-    if (CONCERN.test(r.en) && !PROCEDURE_WORD.test(r.en)) add('warn', 'concern-only', r, '증상 이름만 — 시술 검색이 아니라 고민 검색(미국 합계에 넣을지 결정 필요)');
+    if (CONCERN.test(r.en) && !PROCEDURE_WORD.test(r.en)) add('warn', 'concern-only', r, '증상 이름만 — 시술 검색이 아니라 고민 검색(분류표에 없으면 미국 합계에 섞임)');
   }
 
   // 같은 한국어 이름 안에서 4년치가 똑같은 두 검색어 = 키워드 플래너가 한 검색어로 합친 것 — 하나만 둔다

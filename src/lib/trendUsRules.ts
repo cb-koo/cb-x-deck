@@ -15,7 +15,10 @@ const STATE_CODE = new RegExp(`\\b(?:${STATES.map((s) => s.code).join('|')})\\b`
 const NON_DERM = words(['surgery', 'surgeon', 'rhinoplasty', 'blepharoplasty', 'eyelid', 'nose job', 'jaw', 'breast', 'liposuction', 'facelift', 'dental', 'teeth', 'veneers', 'hair transplant', 'stem cell', 'medical tourism', 'hospital',
   'mounjaro', 'wegovy', 'ozempic', 'zepbound', 'semaglutide', 'tirzepatide']);
 // 시술 이름 자체가 피부과 밖인지(모발이식·체중 감량 약 등) — 미국 합계·분류·순위에서 뺀다
-export const isNonDerm = (text: string) => NON_DERM.test(text);
+// 'liquid rhinoplasty', 'non surgical facelift'은 주사 시술이라 수술 낱말이 있어도 피부과로 본다
+const INJECTABLE = /\b(?:liquid|non[- ]?surgical)\s+(?:rhinoplasty|nose job|face ?lift)\b/gi;
+const nonDerm = (text: string) => NON_DERM.test(text.replace(INJECTABLE, ' '));
+export const isNonDerm = (text: string) => nonDerm(text);
 const GENERIC = words(['facials?', 'skin treatment', 'skin care', 'skincare', 'glass skin', 'laser treatment', 'laser facial', 'beauty treatment']);
 
 export type KoreaKind = 'product' | 'usLocal' | 'nonDerm' | 'koreanStyle' | 'koreaBound';
@@ -23,7 +26,7 @@ export function koreaKind(text: string): KoreaKind | null {
   if (!KOREA.test(text)) return null;
   if (PRODUCT.test(text)) return 'product';
   if (US_LOCAL.test(text) || STATE_CODE.test(text)) return 'usLocal';
-  if (NON_DERM.test(text)) return 'nonDerm';
+  if (nonDerm(text)) return 'nonDerm';
   // 일반 낱말 + 'korean'만(지명 없음) — 'korean facial'은 미국 안의 한국식 시술이 대부분이다(확인 17)
   if (GENERIC.test(text) && !KOREA_PLACE.test(text)) return 'koreanStyle';
   return 'koreaBound';
@@ -60,6 +63,9 @@ export function countsAsProcedure(text: string, name: string): boolean {
   if (!isHomonymName(name)) return true;
   return CONTEXT.test(text.replace(new RegExp(`\\b${esc(name)}\\b`, 'ig'), ' '));
 }
+
+// 미국 전체 합계·분류·순위에 넣는 행: 이름 검색량이 있고, 측정 변화 의심이 아니고, 분류표 기준 피부과 시술(derm)
+export const inUsTotal = (r: { usSeries: number[] | null; artifact: number | null; derm: boolean }) => !!r.usSeries && r.artifact == null && r.derm;
 
 // ── 계산 ──
 // 4년치가 완전히 같으면 한 번만(어순 쌍 'X korea'·'korea X'가 같은 숫자로 온다). 일본판과 달리 크기와 관계없이.

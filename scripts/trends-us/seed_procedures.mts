@@ -32,11 +32,18 @@ const bundles: ProcedureWrite[] = [
 console.log(`일본 행 ${jp.length}개 → 미국 시술 ${rows.length}개(+ 묶음 2개), 건너뜀 ${skipped.length}개, 숫자 기준 검색어 ${Object.keys(series).length}개`);
 for (const s of skipped) console.log('  건너뜀', s);
 const errs = issues.filter((i) => i.level === 'error'), warns = issues.filter((i) => i.level === 'warn');
+const stale = await sql.begin('read only', (tx) => tx`select id from trend_procedure where market = 'us' and not hidden and id <> all(${[...rows, ...bundles].map((r) => r.id)})`);
+if (stale.length) console.log(`목록에서 빠져 숨길 미국 행 ${stale.length}개: ${stale.map((r) => r.id).join(', ')}`);
 console.log(`\n목록 검사: 막는 문제 ${errs.length}개, 볼 것 ${warns.length}개`);
 for (const i of [...errs, ...warns]) console.log(`  ${i.level === 'error' ? '✗' : '·'} ${i.code}\t${i.en} (${i.name})\t${i.msg}`);
 if (write) {
   if (hasErrors(issues)) { console.error('\n막는 문제가 있어 쓰지 않았어요. names.json·extra.json을 고친 뒤 다시 돌려 주세요.'); await sql.end(); process.exit(1); }
-  await sql.begin(async (tx) => { await upsertProcedures(tx as unknown as postgres.Sql, [...rows, ...bundles]); });
-  console.log('썼어요:', rows.length + bundles.length);
+  const keep = [...rows, ...bundles].map((r) => r.id);
+  const hidden = await sql.begin(async (tx) => {
+    await upsertProcedures(tx as unknown as postgres.Sql, [...rows, ...bundles]);
+    // 목록에서 빠진 미국 행은 지우지 않고 숨긴다(검색어 기록은 남김) — 다시 넣으면 upsert가 hidden=false로 되살린다
+    return tx`update trend_procedure set hidden = true where market = 'us' and not hidden and id <> all(${keep}) returning id`;
+  });
+  console.log('썼어요:', rows.length + bundles.length, '숨김:', hidden.length);
 } else console.log('\n미리 보기만 했어요. 쓰려면 --write');
 await sql.end();

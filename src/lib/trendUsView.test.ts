@@ -59,9 +59,9 @@ test('shareCell adds the recent share after a finished burst and blanks artifact
   assert.deepEqual(shareCell({ koreaShare: 0.002, burst: null, shareSeries: [], artifact: 26 } as never).text, '—');
   assert.deepEqual(shareCell({ koreaShare: 0.024, burst: null, shareSeries: [], artifact: null } as never), { text: '2.4%', recent: null, tip: null });
 });
-test('movers rank by added searches and skip artifacts', () => {
-  const R = (en: string, us: number, prev: number, artifact: number | null = null) => ({ en, usVolume: us, usPrev: prev, artifact, usSeries: [...new Array(36).fill(prev), ...new Array(12).fill(us)] }) as never;
-  const m = movers([R('a', 63000, 18000), R('b', 210000, 190000), R('c', 300000, 33000, 26), R('d', 100, 200)], 2);
+test('movers rank by added searches and skip artifacts and non-derm rows', () => {
+  const R = (en: string, us: number, prev: number, artifact: number | null = null, derm = true) => ({ en, usVolume: us, usPrev: prev, artifact, derm, usSeries: [...new Array(36).fill(prev), ...new Array(12).fill(us)] }) as never;
+  const m = movers([R('a', 63000, 18000), R('b', 210000, 190000), R('c', 300000, 33000, 26), R('d', 100, 200), R('iv therapy', 90000, 10000, null, false)], 2);
   assert.deepEqual(m.gain.map((r) => r.en), ['a', 'b']);
   assert.deepEqual(m.loss.map((r) => r.en), ['d']);
   assert.deepEqual(m.emerging.map((r) => r.en), ['a']);

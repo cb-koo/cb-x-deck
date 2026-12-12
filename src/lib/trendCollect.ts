@@ -33,7 +33,11 @@ const MONTH_ENUM = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JUL
 const toEnum = (ym: string) => ({ year: Number(ym.slice(0, 4)), month: MONTH_ENUM[Number(ym.slice(5, 7)) - 1] });
 
 // ── 키워드 플래너 ──
-export interface KpRow { text: string; closeVariants: string[]; months: Array<[string, number]> | null }  // months: [['2026-08', 1300], …] 오래된 달 → 최근 달
+export interface KpRow {
+  text: string; closeVariants: string[]; months: Array<[string, number]> | null;  // months: [['2026-08', 1300], …] 오래된 달 → 최근 달
+  bid?: { low: number; high: number } | null;  // 상단 노출 입찰가 하한·상한(광고 계정 통화, micros ÷ 1e6) — 미국판에서 쓴다
+  competition?: string | null;
+}
 export interface KpClient {
   historical(keywords: string[], from: string, to: string): Promise<KpRow[]>;
   ideas(seed: string, from: string, to: string): Promise<KpRow[]>;
@@ -41,19 +45,24 @@ export interface KpClient {
 export class KpRateLimited extends Error {}
 
 type RawMV = { year?: number | string; month?: string; monthlySearches?: string | number };
-type RawRow = { text: string; closeVariants?: string[]; keywordMetrics?: { monthlySearchVolumes?: RawMV[] }; keywordIdeaMetrics?: { monthlySearchVolumes?: RawMV[] } };
+type RawMetrics = { monthlySearchVolumes?: RawMV[]; competition?: string; lowTopOfPageBidMicros?: string | number; highTopOfPageBidMicros?: string | number };
+type RawRow = { text: string; closeVariants?: string[]; keywordMetrics?: RawMetrics; keywordIdeaMetrics?: RawMetrics };
 export function parseKpRow(r: RawRow): KpRow {
   const mv = r.keywordMetrics?.monthlySearchVolumes ?? r.keywordIdeaMetrics?.monthlySearchVolumes;
   const months = mv?.length
     ? mv.map((x): [string, number] => [`${x.year}-${String(MONTH_ENUM.indexOf(String(x.month)) + 1).padStart(2, '0')}`, Number(x.monthlySearches ?? 0)])
     : null;
-  return { text: r.text, closeVariants: r.closeVariants ?? [], months };
+  const m = r.keywordMetrics ?? r.keywordIdeaMetrics;
+  const lo = m?.lowTopOfPageBidMicros, hi = m?.highTopOfPageBidMicros;
+  const bid = lo != null && hi != null ? { low: Number(lo) / 1e6, high: Number(hi) / 1e6 } : null;
+  return { text: r.text, closeVariants: r.closeVariants ?? [], months, bid, competition: m?.competition ?? null };
 }
 
-export function kpFromComposio(): KpClient {
+// target 없으면 일본(2392·일본어 1005) — 일본 수집은 지금처럼 인자 없이 부른다. 미국은 trendUsConfig의 US_TARGET·stateTarget
+export function kpFromComposio(target: { geo: string; lang: string } = { geo: '2392', lang: '1005' }): KpClient {
   const c = composioFromEnv();
   const g = googleAdsFromEnv();
-  const base = { geoTargetConstants: ['geoTargetConstants/2392'], language: 'languageConstants/1005', keywordPlanNetwork: 'GOOGLE_SEARCH' };
+  const base = { geoTargetConstants: [`geoTargetConstants/${target.geo}`], language: `languageConstants/${target.lang}`, keywordPlanNetwork: 'GOOGLE_SEARCH' };
   const call = async (op: 'historical' | 'ideas', endpoint: string, body: object): Promise<KpRow[]> => {
     try {
       const d = await c.proxy<{ results?: RawRow[] }>({ endpoint: `https://googleads.googleapis.com/v25/customers/${g.customerId}:${endpoint}`, method: 'POST', connectedAccountId: g.connectedAccountId, body });

@@ -12,9 +12,9 @@ import {
 import { koreaKind, ownerOfEn, avg12 } from './trendUsRules.ts';
 import { buildUsView, type UsViewDoc, type UsProcInput, type UsKeywordInput } from './trendUsBuild.ts';
 
-export type UsStep = 'size' | 'abroad' | 'ideas' | 'discover' | 'suggest' | 'states' | 'done';
+export type UsStep = 'size' | 'abroad' | 'ideas' | 'discover' | 'recheck' | 'suggest' | 'states' | 'done';
 export interface UsRefreshState { runId: string; step: UsStep; cursor: number; latest: string }
-export interface UsRefreshResult { status: 'running' | 'done' | 'fresh'; step: UsStep; stoppedBy?: 'deadline' | 'rate-limit'; latest: string | null }
+export interface UsRefreshResult { status: 'running' | 'done' | 'fresh'; step: UsStep; stoppedBy?: 'deadline' | 'rate-limit' | 'busy'; latest: string | null }
 export interface UsDeps {
   kp: KpClient;                                  // 미국·영어
   kpState: (code: string) => KpClient;           // 주별
@@ -24,9 +24,9 @@ export interface UsDeps {
 }
 
 const KIND = 'us-refresh';
-const STEPS: UsStep[] = ['size', 'abroad', 'ideas', 'discover', 'suggest', 'states', 'done'];
+const STEPS: UsStep[] = ['size', 'abroad', 'ideas', 'discover', 'recheck', 'suggest', 'states', 'done'];
 type Detail = { step: UsStep; cursor: number; found?: string[] };
-type Run = { id: string; latest_month: string; detail: Detail };
+type Run = { id: string; latest_month: string; detail: Detail; started_at: Date };
 const LETTERS = ['', ...'abcdefghijklmnopqrstuvwxyz'.split('').map((c) => ` ${c}`)];
 const SUGGEST_QUERIES = DISCOVER_SEEDS.flatMap((s) => LETTERS.map((l) => s + l));
 const KOREA_PLACE = /\b(korea|seoul|gangnam|busan)\b/i;
@@ -42,7 +42,7 @@ async function probeLatest(kp: KpClient, now: Date): Promise<string | null> {
 }
 
 async function openRun(sql: postgres.Sql, now: Date): Promise<Run | null> {
-  const [r] = await sql<Run[]>`select id, latest_month, detail from trend_run where market = 'us' and kind = ${KIND} and finished_at is null
+  const [r] = await sql<Run[]>`select id, latest_month, detail, started_at from trend_run where market = 'us' and kind = ${KIND} and finished_at is null
     and started_at > ${new Date(now.getTime() - 7 * 864e5)} order by started_at desc limit 1`;
   return r ?? null;
 }
@@ -64,22 +64,23 @@ async function setState(sql: postgres.Sql, text: string, code: string, v: number
 }
 
 // ── 완성본 ──
-async function loadInputs(sql: postgres.Sql) {
+async function loadInputs(sql: postgres.Sql, windowStart: string | null) {
   const procs = await sql<Array<{ id: string; name: string; en: string; major: string; middle: string; hidden: boolean; ref: UsProcInput['ref'] }>>`
     select id, name, en, major, middle, hidden, ref from trend_procedure where market = 'us'`;
-  const kws = await sql<Array<{ text: string; procedure_id: string | null; source: UsKeywordInput['source']; series: number[] | null; metrics: UsKeywordInput['metrics'] }>>`
-    select text, procedure_id, source, series, metrics from trend_keyword where market = 'us'`;
+  const kws = await sql<Array<{ text: string; procedure_id: string | null; source: UsKeywordInput['source']; series: number[] | null; metrics: UsKeywordInput['metrics']; start: string | null }>>`
+    select text, procedure_id, source, series, metrics, to_char(series_start, 'YYYY-MM') as start from trend_keyword where market = 'us'`;
   return {
     procedures: procs.map((p): UsProcInput => ({ id: p.id, name: p.name, en: p.en, major: p.major, middle: p.middle, hidden: p.hidden, ref: p.ref })),
-    keywords: kws.map((k): UsKeywordInput => ({ text: k.text, procedureId: k.procedure_id, source: k.source, series: k.series, metrics: k.metrics })),
+    // 다른 기간(지난달 창)의 4년치는 달이 어긋나므로 완성본에 넣지 않는다(다음 갱신의 recheck가 다시 받는다)
+    keywords: kws.map((k): UsKeywordInput => ({ text: k.text, procedureId: k.procedure_id, source: k.source, series: windowStart && k.start !== windowStart ? null : k.series, metrics: k.metrics })),
   };
 }
 async function lastLatest(sql: postgres.Sql): Promise<string | null> {
-  const [r] = await sql<Array<{ latest_month: string }>>`select latest_month from trend_run where market = 'us' and kind = ${KIND} and finished_at is not null order by finished_at desc limit 1`;
+  const [r] = await sql<Array<{ latest_month: string }>>`select latest_month from trend_run where market = 'us' and kind = ${KIND} and finished_at is not null and not (detail ? 'abandoned') order by finished_at desc limit 1`;
   return r?.latest_month ?? null;
 }
 async function computeUsView(sql: postgres.Sql, latest: string | null, currency: string): Promise<UsViewDoc> {
-  const inp = await loadInputs(sql);
+  const inp = await loadInputs(sql, latest ? windowOf(latest).from : null);
   return buildUsView({ fetchedAt: new Date().toISOString().slice(0, 10), months: latest ? monthsOf(latest) : [], currency, ...inp });
 }
 export async function rebuildUsView(sql: postgres.Sql, currency?: string, latest?: string): Promise<UsViewDoc> {
@@ -92,7 +93,7 @@ export async function rebuildUsView(sql: postgres.Sql, currency?: string, latest
 
 export async function usRefreshStatus(sql: postgres.Sql): Promise<{ running: boolean; step: UsStep | null; lastDone: string | null; latest: string | null }> {
   const open = await openRun(sql, new Date());
-  const [done] = await sql<Array<{ finished_at: Date; latest_month: string }>>`select finished_at, latest_month from trend_run where market = 'us' and kind = ${KIND} and finished_at is not null order by finished_at desc limit 1`;
+  const [done] = await sql<Array<{ finished_at: Date; latest_month: string }>>`select finished_at, latest_month from trend_run where market = 'us' and kind = ${KIND} and finished_at is not null and not (detail ? 'abandoned') order by finished_at desc limit 1`;
   return { running: !!open, step: open?.detail.step ?? null, lastDone: done ? done.finished_at.toISOString() : null, latest: done?.latest_month ?? null };
 }
 
@@ -112,12 +113,16 @@ export async function runUsRefresh(sql: postgres.Sql, deps: UsDeps, opts: { dead
     }
     if (!latest) throw new Error('키워드 플래너의 최신 달을 받지 못했어요');
     if ((await lastLatest(sql)) === latest) return { status: 'fresh', step: 'done', latest };
+    // 7일 넘게 열린 채 버려진 실행은 닫는다 — 안 닫으면 유일 인덱스에 걸려 새 실행을 영영 못 만든다(12/12 최종 검토)
+    await sql`update trend_run set finished_at = now(), detail = detail || ${sql.json({ abandoned: true })}
+      where market = 'us' and kind = ${KIND} and finished_at is null and started_at <= ${new Date(now.getTime() - 7 * 864e5)}`;
     // 진행 중 실행은 하나만(부분 유일 인덱스) — 동시에 불려도 둘째는 아무것도 넣지 못한다
     await sql`insert into trend_run (market, kind, started_at, latest_month, detail) values ('us', ${KIND}, ${now}, ${latest}, ${sql.json({ step: 'size', cursor: 0 })}) on conflict do nothing`;
     run = await openRun(sql, now);
-    if (!run) return { status: 'running', step: 'size', latest };
+    if (!run) return { status: 'running', step: 'size', stoppedBy: 'busy', latest };
   }
-  if (!(await claim(sql, run.id, opts.deadlineMs))) return { status: 'running', step: run.detail.step, latest: run.latest_month };
+  // 다른 호출이 쥐고 있으면 일하지 않고 'busy' — 화면은 상태만 지켜본다(다시 부르지 않는다)
+  if (!(await claim(sql, run.id, opts.deadlineMs))) return { status: 'running', step: run.detail.step, stoppedBy: 'busy', latest: run.latest_month };
 
   const latest = run.latest_month;
   const { from, to } = windowOf(latest);
@@ -228,6 +233,17 @@ export async function runUsRefresh(sql: postgres.Sql, deps: UsDeps, opts: { dead
       }
       d.found = [];
       return true;
+    },
+    // 이번 실행에서 다시 묻지 않은 검색어(목록 밖 한국행, 미국 후보, 이번에 안 나온 연관 검색어)를 이번 창으로 다시 받는다
+    async recheck() {
+      const stale = await sql<Array<{ text: string; procedure_id: string | null; source: KeywordWrite['source'] }>>`
+        select text, procedure_id, source from trend_keyword where market = 'us' and series_start is distinct from ${seriesStart}::date
+          and not (series is null and fetched_at >= ${run!.started_at}) order by norm limit 1000`;
+      if (!stale.length) return true;
+      const texts = stale.map((k) => k.text);
+      const m = matchRows(texts, await deps.kp.historical(texts, from, to));
+      await upsertKeywords(sql, 'us', stale.map((k) => ({ text: k.text, source: k.source, procedureId: k.procedure_id, series: toSeries(m.get(k.text), from, to), seriesStart })));
+      return stale.length < 1000;
     },
     async suggest() {
       const list = await shown();

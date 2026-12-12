@@ -48,7 +48,12 @@ export async function upsertKeywords(sql: postgres.Sql, market: string, rows: Ke
     const chunk = items.slice(i, i + 500);
     await sql`insert into trend_keyword ${sql(chunk, 'market', 'text', 'norm', 'procedure_id', 'source', 'ko', 'series', 'series_start')}
       on conflict (market, norm) do update set series = excluded.series, series_start = excluded.series_start,
-        ko = coalesce(excluded.ko, trend_keyword.ko), fetched_at = now()`;
+        ko = coalesce(excluded.ko, trend_keyword.ko), fetched_at = now(),
+        -- 미국판: 주인을 명시해 다시 넣으면 주인·출처를 고친다(목록 밖 검색어가 시술로 추가된 뒤 등). 단 연관 검색어(idea)가 이름·조합 행을 덮지 않는다.
+        procedure_id = case when excluded.market = 'us' and excluded.procedure_id is not null and (excluded.source <> 'idea' or trend_keyword.procedure_id is null)
+          then excluded.procedure_id else trend_keyword.procedure_id end,
+        source = case when excluded.market = 'us' and excluded.procedure_id is not null and (excluded.source <> 'idea' or trend_keyword.source = 'idea')
+          then excluded.source else trend_keyword.source end`;
   }
   return items.length;
 }
@@ -219,6 +224,7 @@ export async function createProcedure(sql: postgres.Sql, market: string, p: { na
   // 묶음 대표(첫 행)가 바뀐다(10-19 리투오: 대표가 リトゥオ → Re2O로 바뀌었다)
   const [o] = await sql<Array<{ order: number | null }>>`select min(major_order) as order from trend_procedure where market = ${market} and major = ${p.major}`;
   await upsertProcedures(sql, [{ id, market, major: p.major, majorOrder: o?.order ?? 0, middle: p.middle, name: p.name, kr: p.kr, jp: p.jp, en: p.en, note: '앱에서 추가' }]);
-  await reassignOwners(sql, market);
+  // 미국판은 수집 때 주인을 정해 넣는다 — 일본식 주인 다시 정하기는 일반·클리닉 묶음을 비운다(12/12 최종 검토)
+  if (market !== 'us') await reassignOwners(sql, market);
   return id;
 }

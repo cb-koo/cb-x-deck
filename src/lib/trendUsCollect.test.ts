@@ -123,3 +123,42 @@ test('a Japan procedure patch without ref leaves ref empty', async () => {
   await updateProcedure(sql, 'jp', p.id, { hidden: false });
   assert.equal((await sql`select ref from trend_procedure where id = ${p.id}`)[0].ref, null);
 });
+
+// ── 최종 검토(12/12) 결함 재현 ──
+test('F1: adding a US procedure keeps the general/clinic bundle owners', async () => {
+  await runUsRefresh(sql, deps, { deadlineMs: 600_000, now: NOW });
+  const { createProcedure } = await import('./trendStore.ts');
+  await createProcedure(sql, 'us', { name: '새 시술', kr: '새 시술', jp: 'new thing', en: 'new thing', major: '기타', middle: '' });
+  const [k] = await sql`select procedure_id from trend_keyword where market = 'us' and text = 'ppeum clinic seoul'`;
+  assert.equal(k.procedure_id, CLINIC_ID);   // 일본식 주인 판정이면 null이 된다
+});
+test('F2: a refresh left open for over 7 days does not block new refreshes', async () => {
+  await sql`insert into trend_run (market, kind, started_at, latest_month, detail) values ('us', 'us-refresh', ${new Date(NOW.getTime() - 10 * 864e5)}, '2026-10', ${sql.json({ step: 'ideas', cursor: 0 })})`;
+  const r = await runUsRefresh(sql, deps, { deadlineMs: 600_000, now: NOW });
+  assert.equal(r.status, 'done');
+  assert.equal((await sql`select count(*)::int n from trend_run where market = 'us' and kind = 'us-refresh' and finished_at is null`)[0].n, 0);
+});
+test('F3: a second caller while a run is held gets a busy marker', async () => {
+  await runUsRefresh(sql, deps, { deadlineMs: 1, now: NOW });   // 실행만 열고 멈춘다
+  const [run] = await sql`select id from trend_run where market = 'us' and finished_at is null`;
+  await sql`update trend_run set detail = detail || jsonb_build_object('leaseUntil', now() + interval '5 minutes') where id = ${run.id}`;
+  const r = await runUsRefresh(sql, deps, { deadlineMs: 600_000, now: NOW });
+  assert.deepEqual([r.status, r.stoppedBy], ['running', 'busy']);
+});
+test('F4: keywords from an older window are re-asked, and misaligned rows never reach the view', async () => {
+  await upsertProcedures(sql, []);
+  const { upsertKeywords } = await import('./trendStore.ts');
+  await upsertKeywords(sql, 'us', [{ text: 'glutathione injection in korea', source: 'idea', procedureId: null, series: new Array(48).fill(999), seriesStart: '2022-11-01' }]);
+  await runUsRefresh(sql, deps, { deadlineMs: 600_000, now: NOW });
+  const [k] = await sql`select series_start::text s, series[48] v from trend_keyword where market = 'us' and text = 'glutathione injection in korea'`;
+  assert.deepEqual([k.s.slice(0, 7), k.v], ['2022-12', 357]);
+  assert.equal((await view()).discovered.find((d) => d.text === 'glutathione injection in korea')!.avg, 357);
+});
+test('F5: a loose keyword becomes the name keyword when its procedure is added', async () => {
+  const { upsertKeywords } = await import('./trendStore.ts');
+  await upsertKeywords(sql, 'us', [{ text: 'skin botox', source: 'idea', procedureId: null, series: new Array(48).fill(5), seriesStart: '2022-12-01' }]);
+  await runUsRefresh(sql, deps, { deadlineMs: 600_000, now: NOW });
+  const [k] = await sql`select procedure_id, source from trend_keyword where market = 'us' and text = 'skin botox'`;
+  assert.deepEqual([k.procedure_id, k.source], ['us-t-skinbotox', 'name']);
+  assert.equal((await view()).procedures.find((p) => p.id === 'us-t-skinbotox')!.usVolume, 1000);
+});

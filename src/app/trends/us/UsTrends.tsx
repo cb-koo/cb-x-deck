@@ -14,8 +14,8 @@ import { CARD, H3, Q, MoverList, moverRow, ProcTable, Detail, AddModal, General,
 
 type Doc = UsViewDoc & { builtAt: string };
 type Status = { running: boolean; step: UsStep | null; lastDone: string | null; latest: string | null };
-const STEP_LABEL: Record<UsStep, string> = { size: '미국 검색량 받는 중', abroad: '다른 나라 비교 받는 중', ideas: '관련 검색어 받는 중', discover: '새 검색어 찾는 중', suggest: '함께 검색되는 말 받는 중', states: '주별 숫자 받는 중', done: '정리 중' };
-const STEP_ORDER: UsStep[] = ['size', 'abroad', 'ideas', 'discover', 'suggest', 'states', 'done'];
+const STEP_LABEL: Record<UsStep, string> = { size: '미국 검색량 받는 중', abroad: '다른 나라 비교 받는 중', ideas: '관련 검색어 받는 중', discover: '새 검색어 찾는 중', recheck: '지난 검색어 다시 받는 중', suggest: '함께 검색되는 말 받는 중', states: '주별 숫자 받는 중', done: '정리 중' };
+const STEP_ORDER: UsStep[] = ['size', 'abroad', 'ideas', 'discover', 'recheck', 'suggest', 'states', 'done'];
 type Tab = 'us' | 'kr';
 
 const readUrl = () => (typeof window === 'undefined' ? new URLSearchParams() : new URLSearchParams(window.location.search));
@@ -82,6 +82,7 @@ export function UsTrends() {
         setStatus((s) => ({ ...(s ?? { lastDone: null, latest: null }), running: j.status === 'running', step: j.step }));
         if (j.status === 'fresh') { toast.show('이번 달 숫자는 이미 받았어요'); break; }
         if (j.status === 'done') { await load(); await loadStatus(); toast.show('새 숫자를 받았어요'); break; }
+        if (j.stoppedBy === 'busy') { await loadStatus(); break; }   // 다른 사람이 돌리는 중 — 다시 부르지 않고 상태만 지켜본다(15초마다)
         if (j.stoppedBy === 'rate-limit') await new Promise((res) => setTimeout(res, 60_000));   // 요청 과다 — 잠시 쉬고 이어 한다
       }
     } finally { setBusy(false); }

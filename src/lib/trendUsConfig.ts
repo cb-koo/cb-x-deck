@@ -27,6 +27,10 @@ export const GENERAL_SEEDS = ['korea dermatology', 'seoul skin clinic', 'korea s
 // 새 한국행 검색어 찾기: 이 씨앗 × (빈칸, ' a'~' z')를 구글 자동완성에 묻는다(12/12 시험 405회)
 export const DISCOVER_SEEDS = ['korean facial', 'facial in korea', 'skin treatment in korea', 'korean skin treatment', 'korean laser', 'korean injection', 'korean skin booster', 'korea dermatology', 'seoul skin clinic', 'in korea skin', 'korean glass skin', 'k beauty treatment', 'skin clinic seoul', 'korea botox', 'korean face'];
 
+// 목록에 없는 미국 시술 찾기: 분류마다 영어 씨앗 하나 + 미국 시술 체인 사이트(사이트로 찾기)
+export const US_DISCOVER_SEEDS = ['skin tightening treatment', 'botox', 'dermal fillers', 'skin booster', 'pigmentation laser', 'acne scar treatment', 'chemical peel', 'anti aging injections', 'body contouring', 'laser hair removal', 'dermatology treatment', 'skin rejuvenation'];
+export const US_DISCOVER_SITES = ['laseraway.com', 'skinspirit.com', 'idealimage.com'];
+
 export const GENERAL_ID = 'us-korea-general';
 export const CLINIC_ID = 'us-korea-clinics';
 

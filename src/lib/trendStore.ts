@@ -41,7 +41,7 @@ export async function upsertKeywords(sql: postgres.Sql, market: string, rows: Ke
   const seen = new Set<string>();
   const items = rows.filter((r) => { const k = norm(r.text); if (seen.has(k)) return false; seen.add(k); return true; })
     .map((r) => ({
-      market, text: r.text, norm: norm(r.text), procedure_id: r.procedureId ?? owner(r.text), source: r.source,
+      market, text: r.text, norm: norm(r.text), procedure_id: r.procedureId === undefined ? owner(r.text) : r.procedureId, source: r.source,  // procedureId에 null을 주면 주인 없음(미국판 목록 밖 검색어)
       ko: r.ko ?? null, series: r.series, series_start: r.series ? r.seriesStart : null,
     }));
   for (let i = 0; i < items.length; i += 500) {

@@ -41,6 +41,7 @@ export interface KpRow {
 export interface KpClient {
   historical(keywords: string[], from: string, to: string): Promise<KpRow[]>;
   ideas(seed: string, from: string, to: string): Promise<KpRow[]>;
+  ideasSite?(site: string, from: string, to: string): Promise<KpRow[]>;  // 사이트로 찾기 — 미국판 발견 단계만 쓴다
 }
 export class KpRateLimited extends Error {}
 
@@ -78,6 +79,7 @@ export function kpFromComposio(target: { geo: string; lang: string } = { geo: '2
   return {
     historical: (keywords, from, to) => call('historical', 'generateKeywordHistoricalMetrics', { ...base, keywords, ...range(from, to) }),
     ideas: (seed, from, to) => call('ideas', 'generateKeywordIdeas', { ...base, keywordSeed: { keywords: [seed] }, pageSize: 1000, ...range(from, to) }),
+    ideasSite: (site, from, to) => call('ideas', 'generateKeywordIdeas', { ...base, siteSeed: { site }, pageSize: 1000, ...range(from, to) }),
   };
 }
 

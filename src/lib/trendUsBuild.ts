@@ -72,7 +72,7 @@ export function buildUsView(input: { fetchedAt: string; months: string[]; curren
   const procs = input.procedures.filter((p) => !p.hidden && p.id !== GENERAL_ID && p.id !== CLINIC_ID);
   // 한 행 = 한 시술(분류 + 한국어 이름). 같은 시술의 미국 이름 여러 개(thermage, thermage flx …)를 한 줄로 묶는다 — 일본판과 같은 단위(12/12 검토)
   const groups = new Map<string, UsProcInput[]>();
-  for (const p of procs) { const key = `${classifyUs(p).category}|${p.name}`; groups.set(key, [...(groups.get(key) ?? []), p]); }
+  for (const p of [...procs].sort((a, b) => a.id.localeCompare(b.id))) { const key = `${classifyUs(p).category}|${p.name}`; groups.set(key, [...(groups.get(key) ?? []), p]); }
   const nameByProc = new Map<string, K[]>();
   const koreaByProc = new Map<string, K[]>();
   const memberEns = new Map<string, string[]>();
@@ -109,7 +109,9 @@ export function buildUsView(input: { fetchedAt: string; months: string[]; curren
     const share = usVolume ? r3(korea / usVolume) : null;
     const topKw = all((k, en) => koreaKind(k.text) === null && !abroadCountry(k.text) && countsAsProcedure(k.text, en));
     const bigKorea = [...kor].sort((a, b) => avg12(b.series) - avg12(a.series))[0];
-    const tax = classifyUs(head);
+    // 분류표 판단은 분류표에 있는 이름에서 가져온다 — 미국에서 더한 별칭(jeuveau 등)은 분류표에 없어 판단이 비어 있다(대표가 누구든 같은 결과)
+    const taxes = ms.map(classifyUs);
+    const tax = taxes.find((t) => t.type) ?? taxes[0];
     // 미국 합계에 넣는 피부과 시술: 분류표 유형이 시술·시술 통칭이고 진료 영역이 피부과 일반(일본판 '피부과 시술만 보기'와 같은 기준). 분류표에 없는 미국 추가 시술은 이름으로만 판정.
     const derm = parts.every((x) => !isNonDerm(x.en)) && (tax.type === null || ((tax.type === '시술' || tax.type === '시술 통칭') && tax.area === '피부과 일반'));
     return {

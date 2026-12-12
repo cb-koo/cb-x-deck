@@ -109,3 +109,18 @@ test('the taxonomy decides what counts in the US total; concern searches are a s
   assert.deepEqual(doc.summary.us.concern, { now: 5000, prev: 5000 });
   assert.deepEqual(doc.categories.map((c) => c.name), ['톡신·윤곽']);
 });
+
+test('an added US alias takes the taxonomy of its listed sibling, whatever the order', () => {
+  const mk = (order: 'a' | 'b') => {
+    const ps = [P('us-p38', 'cafe au lait spots', { name: '밀크커피반점' }), P('us-x-cafe-au-lait-spot-removal', 'cafe au lait spot removal', { name: '밀크커피반점', major: '색소·홍조' })];
+    return buildUsView({ fetchedAt: '', months: [], currency: 'KRW', procedures: order === 'a' ? ps : [...ps].reverse(), keywords: [
+      K('cafe au lait spots', 'us-p38', 'name', 20000), K('cafe au lait spot removal', 'us-x-cafe-au-lait-spot-removal', 'name', 90000)] });
+  };
+  for (const o of ['a', 'b'] as const) {
+    const d = mk(o);
+    assert.equal(d.procedures.length, 1);
+    assert.equal(d.procedures[0].derm, false);        // 분류표: 질환·병변
+    assert.equal(d.procedures[0].id, 'us-p38');
+    assert.equal(d.summary.us.now, 0);
+  }
+});

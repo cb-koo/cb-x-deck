@@ -2,9 +2,9 @@
 import { test, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { getSql } from './db.ts';
-import { readView, upsertProcedures } from './trendStore.ts';
+import { readView, upsertProcedures, updateProcedure } from './trendStore.ts';
 import { addMonths, KpRateLimited, type KpClient, type KpRow } from './trendCollect.ts';
-import { runUsRefresh, usRefreshStatus } from './trendUsCollect.ts';
+import { runUsRefresh, usRefreshStatus, rebuildUsView } from './trendUsCollect.ts';
 import { GENERAL_ID, CLINIC_ID } from './trendUsConfig.ts';
 import type { UsViewDoc } from './trendUsBuild.ts';
 
@@ -105,4 +105,21 @@ test('japan rows are untouched by a us refresh', async () => {
   const jp = await sql`select count(*)::int n, max(fetched_at) f from trend_keyword where market='jp'`;
   await runUsRefresh(sql, deps, { deadlineMs: 600_000, now: NOW });
   assert.deepEqual(await sql`select count(*)::int n, max(fetched_at) f from trend_keyword where market='jp'`, jp);
+});
+
+test('a US reference note is saved on the procedure and reaches the view', async () => {
+  const ref = { usCost: '$583', source: 'RealSelf 2025-10', rare: false };
+  const r = await updateProcedure(sql, 'us', 'us-t-botox', { ref });
+  assert.equal(r.found, true);
+  assert.deepEqual((await sql`select ref from trend_procedure where id = 'us-t-botox'`)[0].ref, ref);
+  await runUsRefresh(sql, deps, { deadlineMs: 600_000, now: NOW });
+  assert.deepEqual((await view()).procedures.find((p) => p.id === 'us-t-botox')!.ref, ref);
+  await updateProcedure(sql, 'us', 'us-t-botox', { ref: null });
+  assert.equal((await rebuildUsView(sql)).procedures.find((p) => p.id === 'us-t-botox')!.ref, null);
+});
+test('a Japan procedure patch without ref leaves ref empty', async () => {
+  const [p] = await sql<{ id: string }[]>`select id from trend_procedure where market = 'jp' limit 1`;
+  if (!p) return;   // 일본 행이 없는 DB면 건너뛴다
+  await updateProcedure(sql, 'jp', p.id, { hidden: false });
+  assert.equal((await sql`select ref from trend_procedure where id = ${p.id}`)[0].ref, null);
 });

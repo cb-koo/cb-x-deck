@@ -21,6 +21,9 @@ export async function proxy(request: NextRequest) {
   if (request.nextUrl.pathname === '/api/tracking/auto-measure') return NextResponse.next({ request });
   // 검색 트렌드 자동 수집 — DB 예약 실행이 주 1회 부른다(위와 같은 이유, 인가는 라우트가 시크릿으로).
   if (request.nextUrl.pathname === '/api/trends/collect') return NextResponse.next({ request });
+  // 미국 검색 트렌드 매달 수집 — DB 예약 실행이 Bearer 시크릿으로 부른다(위와 같은 이유, 인가는 라우트가 시크릿으로).
+  // 같은 주소를 화면의 [지금 갱신]도 쓰므로 Bearer가 붙은 요청만 건너뛴다(팀원 요청은 평소대로 세션을 갱신).
+  if (request.nextUrl.pathname === '/api/trends/refresh' && request.headers.get('authorization')?.startsWith('Bearer ')) return NextResponse.next({ request });
   // 클리닉 지도 자동 수집 — DB 예약 실행이 매달 부른다(위와 같은 이유, 인가는 라우트가 시크릿으로).
   if (request.nextUrl.pathname === '/api/market-map/collect') return NextResponse.next({ request });
   // X 업로드 현황 자동 수집 — DB 예약 실행이 매일 07:00(한국)에 부른다(위와 같은 이유, 인가는 라우트가 시크릿으로).

@@ -181,7 +181,7 @@ export async function setKeywordIntent(sql: postgres.Sql, market: string, id: st
   return r.count > 0;
 }
 
-export interface ProcedurePatch { name?: string; kr?: string; jp?: string; en?: string; major?: string; middle?: string; hidden?: boolean }
+export interface ProcedurePatch { name?: string; kr?: string; jp?: string; en?: string; major?: string; middle?: string; hidden?: boolean; ref?: Record<string, unknown> | null }  // ref: 미국판 참고값(평균 비용, 여행자 조건 등)
 
 // 시술 고치기 — 시트에서 온 행은 처음 고치는 칸의 시트 원래 값을 sheet에 남긴다. 일본어 검색어가 바뀌면 다시 수집해야 한다(jpChanged).
 export async function updateProcedure(sql: postgres.Sql, market: string, id: string, patch: ProcedurePatch): Promise<{ found: boolean; jpChanged: boolean }> {
@@ -197,10 +197,13 @@ export async function updateProcedure(sql: postgres.Sql, market: string, id: str
     next[f] = typeof v === 'string' ? v.trim() : v;
     if (/^p\d+/.test(id) && f !== 'hidden' && !(f in sheet)) sheet[f] = cur[f];
   }
+  // 미국판 참고값은 칸 하나(jsonb)로 통째로 바꾼다 — null이면 지운다
+  if (patch.ref !== undefined) await sql`update trend_procedure set ref = ${patch.ref ? sql.json(patch.ref as postgres.JSONValue) : null}, updated_at = now() where id = ${id}`;
   if (!Object.keys(next).length) return { found: true, jpChanged: false };
   await sql`update trend_procedure set ${sql(next as Record<string, string | boolean>)}, sheet = ${Object.keys(sheet).length ? sql.json(sheet as postgres.JSONValue) : null},
     ideas_at = ${'jp' in next ? null : sql`ideas_at`}, updated_at = now() where id = ${id}`;
-  if ('jp' in next || 'hidden' in next) await reassignOwners(sql, market);
+  // 미국판은 수집 때 주인을 정해 넣는다(일본식 주인 다시 정하기를 쓰지 않는다)
+  if (market !== 'us' && ('jp' in next || 'hidden' in next)) await reassignOwners(sql, market);
   return { found: true, jpChanged: 'jp' in next };
 }
 

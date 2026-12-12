@@ -98,11 +98,19 @@ export async function usRefreshStatus(sql: postgres.Sql): Promise<{ running: boo
 }
 
 // ── 실행 ──
+// 미국 시술이 아직 없으면(등록 전이거나 등록 중) 갱신을 시작하지 않는다 — 12/12 운영 첫 갱신이 등록 커밋 전에 시작돼
+// 시술 이름 단계를 빈 목록으로 지나 '완료'가 된 일이 있었다(그 달은 'fresh'로 막혀 다시 받지도 못함)
+export class UsListMissing extends Error { constructor() { super('미국 시술 목록이 아직 등록되지 않았어요. 등록한 뒤에 갱신해 주세요'); } }
+
 export async function runUsRefresh(sql: postgres.Sql, deps: UsDeps, opts: { deadlineMs: number; now?: Date }): Promise<UsRefreshResult> {
   const now = opts.now ?? new Date();
   const t0 = Date.now();
   const left = () => opts.deadlineMs - (Date.now() - t0);
   const pause = deps.pause ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+
+  const [list] = await sql<Array<{ n: number; bundles: number }>>`select count(*) filter (where id not in (${GENERAL_ID}, ${CLINIC_ID}) and not hidden and btrim(en) <> '')::int as n,
+    count(*) filter (where id in (${GENERAL_ID}, ${CLINIC_ID}))::int as bundles from trend_procedure where market = 'us'`;
+  if (!list.n || list.bundles < 2) throw new UsListMissing();
 
   let run = await openRun(sql, now);
   if (!run) {

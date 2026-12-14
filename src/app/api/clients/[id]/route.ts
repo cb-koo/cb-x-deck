@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { getSql } from '@/lib/db';
 import { getClientWithProcedures, updateClient, deleteClient, setClientActive } from '@/lib/clientStore';
 import { requireAllowedUser, requireMember } from '@/lib/authGuard';
+import { checkClientNameEn } from '@/lib/clientNameEn';
 import { checkLandingUrl, landingUrlMessage } from '@/lib/trackingLink';
 import { isUuidLike } from '@/lib/uuid';
 
@@ -47,11 +48,10 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     }
   }
   if (rest.nameEn !== undefined) {
-    rest.nameEn = rest.nameEn?.trim();
-    // 빈 값 허용(영문 이름 없음) — 값이 있으면 캠페인 규칙과 같은 영문 문자만(공백은 저장 시 유지, 제안이 하이픈화)
-    if (rest.nameEn !== '' && !/^[A-Za-z0-9 ._-]+$/.test(rest.nameEn ?? '')) {
-      return NextResponse.json({ error: '영문 이름은 영어·숫자로 입력해 주세요 (예: yonsei-clinic)' }, { status: 400 });
-    }
+    // 필수 — 지울 수 없다(비면 캠페인 코드가 날짜만 남는다). 화면은 바뀐 때만 보내므로 옛 빈 값 클라이언트도 다른 칸은 저장된다
+    const en = checkClientNameEn(rest.nameEn);
+    if (!en.ok) return NextResponse.json({ error: en.error }, { status: 400 });
+    rest.nameEn = en.value;
   }
   if (rest.sponsorMemo !== undefined) {
     if (typeof rest.sponsorMemo !== 'string') return NextResponse.json({ error: '협찬 항목은 글로 입력해 주세요' }, { status: 400 });

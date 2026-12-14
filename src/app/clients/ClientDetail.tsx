@@ -292,7 +292,9 @@ function BasicInfoEditor({ client, register, onSaved }: {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           info: cur.current.info, bannedPhrases: fromLines(cur.current.banned),
-          landingUrl: cur.current.landingUrl, nameEn: cur.current.nameEn,
+          landingUrl: cur.current.landingUrl,
+          // 영문 이름은 바뀐 때만 보낸다 — 서버가 빈 값을 거절하므로, 옛 빈 값 클라이언트도 다른 칸은 저장된다
+          ...(cur.current.nameEn !== baseline.current.nameEn ? { nameEn: cur.current.nameEn } : {}),
         }),
       });
       if (!r.ok) { setErr(await errOf(r)); return false; }
@@ -340,8 +342,11 @@ function BasicInfoEditor({ client, register, onSaved }: {
                className="mt-1 w-full rounded-md border border-x-border-strong p-2 text-ui outline-none focus:border-x-blue" />
       </label>
       <label className="mt-3 block">
-        <span className="text-ui font-bold">영문 이름 <span className="font-normal text-x-muted">선택</span></span>
-        <p className="text-caption text-x-muted">트래킹 링크의 캠페인명에 쓰여요 — 영어·숫자로. (예: yonsei-clinic)</p>
+        <span className="text-ui font-bold">영문 이름 <span className="font-normal text-x-muted">필수</span></span>
+        <p className="text-caption text-x-muted">캠페인 코드와 트래킹 링크 캠페인명에 쓰여요 — 영어·숫자로. (예: yonsei-clinic)</p>
+        {!nameEn.trim() && (
+          <p className="text-caption text-[#b45309]">비어 있으면 캠페인 코드가 날짜만 남아요(예: 20261214)</p>
+        )}
         <input value={nameEn} onChange={(e) => { setNameEn(e.target.value); setSaved(false); }}
                placeholder="yonsei-clinic" autoComplete="off" autoCapitalize="none" spellCheck={false}
                className="mt-1 w-full rounded-md border border-x-border-strong p-2 text-ui outline-none focus:border-x-blue" />

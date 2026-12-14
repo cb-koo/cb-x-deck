@@ -103,6 +103,12 @@ test('landing_url — 저장·조회 왕복, 기본값은 빈 문자열', async 
   assert.equal((await getClientWithProcedures(sql, c.id))!.client.landingUrl, 'https://clinic.example.com/event');
 });
 
+test('name_en — 만들 때 받은 영문 이름이 저장된다(필수 검사는 API의 checkClientNameEn)', async () => {
+  const c = await createClient(sql, P + '영문생성', 'itfting');
+  assert.equal(c.nameEn, 'itfting');
+  assert.equal((await getClientWithProcedures(sql, c.id))!.client.nameEn, 'itfting');
+});
+
 test('name_en — 저장·조회 왕복, 기본값은 빈 문자열, 다른 patch가 지우지 않는다', async () => {
   const c = await createClient(sql, P + '영문');
   assert.equal(c.nameEn, '');

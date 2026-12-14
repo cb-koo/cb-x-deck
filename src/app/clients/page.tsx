@@ -6,6 +6,7 @@ import { Button } from '@/components/ui';
 import { clientSummary } from '@/lib/clientSummary';
 import { isActiveClient } from '@/lib/clientActive';
 import { findSimilarClients } from '@/lib/similarClients';
+import { checkClientNameEn } from '@/lib/clientNameEn';
 import { relTime } from '@/lib/relTime';
 import { setNavGuard } from '@/lib/navGuard';
 import { ClientDetail, type DetailHandle } from './ClientDetail';
@@ -32,6 +33,7 @@ function ClientsSplit() {
   const [notice, setNotice] = useState(''); // 무효 딥링크 폴백 안내
   const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState('');
+  const [newNameEn, setNewNameEn] = useState('');
   const creating = useRef(false); // IME Enter 이중 발화·더블클릭 중복 생성 방지
   const [err, setErr] = useState('');
   const [pending, setPending] = useState<PendingNav | null>(null);
@@ -122,7 +124,10 @@ function ClientsSplit() {
 
   async function createClient() {
     const name = newName.trim();
-    if (!name || creating.current) return;
+    if (creating.current) return;
+    if (!name) { setErr('클라이언트 이름을 입력해 주세요'); return; }
+    const en = checkClientNameEn(newNameEn);
+    if (!en.ok) { setErr(en.error); return; }
     creating.current = true;
     try {
       // 편집 중이던 내용은 자동 저장 후 진행 — 생성 의사가 명확하므로 모달을 띄우지 않는다
@@ -131,11 +136,11 @@ function ClientsSplit() {
         return;
       }
       const r = await apiFetch('/api/clients', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }),
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, nameEn: en.value }),
       });
       if (!r.ok) { setErr(((await r.json().catch(() => ({}))) as { error?: string }).error ?? `오류 ${r.status}`); return; }
       const c = (await r.json()) as ClientRow;
-      setNewName(''); setAdding(false); setErr('');
+      setNewName(''); setNewNameEn(''); setAdding(false); setErr('');
       await load();
       applySelect(c.id);
     } finally { creating.current = false; }
@@ -162,10 +167,18 @@ function ClientsSplit() {
             <input value={newName} onChange={(e) => setNewName(e.target.value)} autoFocus
                    onKeyDown={(e) => {
                      if (e.key === 'Enter' && !e.nativeEvent.isComposing) createClient();
-                     if (e.key === 'Escape') { setAdding(false); setNewName(''); }
+                     if (e.key === 'Escape') { setAdding(false); setNewName(''); setNewNameEn(''); }
                    }}
                    placeholder="새 클라이언트 이름"
                    className="w-full rounded-lg border border-x-border-strong px-2.5 py-1.5 text-ui outline-none focus:border-x-blue" />
+            <input value={newNameEn} onChange={(e) => setNewNameEn(e.target.value)}
+                   onKeyDown={(e) => {
+                     if (e.key === 'Enter' && !e.nativeEvent.isComposing) createClient();
+                     if (e.key === 'Escape') { setAdding(false); setNewName(''); setNewNameEn(''); }
+                   }}
+                   placeholder="영문 이름 (예: yonsei-clinic)" autoComplete="off" autoCapitalize="none" spellCheck={false}
+                   className="mt-1.5 w-full rounded-lg border border-x-border-strong px-2.5 py-1.5 text-ui outline-none focus:border-x-blue" />
+            <p className="mt-1 px-1 text-caption text-x-muted">영문 이름은 캠페인 코드에 쓰여요(itfting-20261214)</p>
             {similar.length > 0 && (
               <div className="mt-2">
                 <p className="mb-1 px-1 text-caption font-medium text-[#b45309]">이미 있는 클라이언트</p>
@@ -180,7 +193,7 @@ function ClientsSplit() {
               </div>
             )}
             <div className="mt-1.5 flex gap-1.5">
-              <Button type="button" variant="ghost" onClick={() => { setAdding(false); setNewName(''); }}>취소</Button>
+              <Button type="button" variant="ghost" onClick={() => { setAdding(false); setNewName(''); setNewNameEn(''); setErr(''); }}>취소</Button>
               <Button type="button" variant="primary" onClick={createClient}>만들기</Button>
             </div>
           </div>

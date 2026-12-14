@@ -42,9 +42,10 @@ const toProcedure = (r: PRow): ProcedureRow =>
 const CLIENT_COLS = (sql: postgres.Sql) => sql`
   id, name, info, banned_phrases, position, updated_at, landing_url, name_en, clinic_code, sponsor_memo, deactivated_at, deactivated_by_name`;
 
-export async function createClient(sql: postgres.Sql, name: string): Promise<ClientRow> {
+// nameEn은 API(POST)가 checkClientNameEn으로 필수 검사한 뒤 넘긴다. 기본값 ''는 테스트 픽스처용.
+export async function createClient(sql: postgres.Sql, name: string, nameEn = ''): Promise<ClientRow> {
   const rows = await sql<CRow[]>`
-    insert into client (name) values (${name})
+    insert into client (name, name_en) values (${name}, ${nameEn})
     returning ${CLIENT_COLS(sql)}`;
   return toClient(rows[0]);
 }

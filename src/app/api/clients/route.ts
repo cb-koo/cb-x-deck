@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getSql } from '@/lib/db';
 import { listClients, createClient, getClientWithProcedures } from '@/lib/clientStore';
 import { requireAllowedUser, requireMember } from '@/lib/authGuard';
+import { checkClientNameEn } from '@/lib/clientNameEn';
 
 export async function GET() {
   const gate = await requireAllowedUser();
@@ -16,7 +17,9 @@ export async function GET() {
 export async function POST(req: Request) {
   const gate = await requireMember();
   if (gate.response) return gate.response;
-  const body = (await req.json().catch(() => ({}))) as { name?: string };
+  const body = (await req.json().catch(() => ({}))) as { name?: string; nameEn?: unknown };
   if (!body.name?.trim()) return NextResponse.json({ error: '클라이언트 이름이 필요해요' }, { status: 400 });
-  return NextResponse.json(await createClient(getSql(), body.name.trim()));
+  const en = checkClientNameEn(body.nameEn); // 필수 — 비면 캠페인 코드가 날짜만 남는다
+  if (!en.ok) return NextResponse.json({ error: en.error }, { status: 400 });
+  return NextResponse.json(await createClient(getSql(), body.name.trim(), en.value));
 }

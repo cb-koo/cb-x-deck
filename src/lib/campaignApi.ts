@@ -16,6 +16,7 @@ import type { TaskType } from './campaignJudgment.ts';
 import type { CheckPostedResult } from './checkPosted.ts';
 import type { CancelReason } from './campaignTaskInput.ts';
 import type { TaskAgreementInput } from './taskAgreementGuard.ts';
+import type { GuideMessageKo } from './guideMessage.ts';
 
 // body — 실패 응답 본문(문구 외의 값, 예: 같은 링크 중복의 taskId·campaignId). 화면이 [열기] 같은 다음 행동을 붙일 때만 쓴다
 export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: string; status: number; body?: unknown };
@@ -94,6 +95,9 @@ export type TaskPatchRequest = {
 export const fetchOtherKinds = () => call<Array<{ kind: string; count: number }>>('/api/campaigns/tasks/other-kinds');
 export const createTasksApi = (campaignId: string, body: TaskCreateRequest) =>
   call<{ tasks: TaskRow[] }>(`/api/campaigns/${campaignId}/tasks`, json('POST', body));
+// 안내 메시지 한국어 번역(093) — 저장된 안내 메시지를 서버가 번역한다(최신 번역이 있으면 그대로)
+export const translateGuideMessageApi = (campaignId: string, taskId: string) =>
+  call<{ guideMessageKo: GuideMessageKo }>(`/api/campaigns/${campaignId}/tasks/${taskId}/guide-message-ko`, { method: 'POST' });
 export const patchTaskApi = (campaignId: string, taskId: string, body: TaskPatchRequest) =>
   call<TaskRow>(`/api/campaigns/${campaignId}/tasks/${taskId}`, json('PATCH', body));
 // 예약 기록이 있는 방문 작업은 서버가 409 RESERVATION_DELETE_CONFIRM과 함께 지워질 예약 기록 요약을 준다 —

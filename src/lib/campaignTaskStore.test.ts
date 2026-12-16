@@ -9,7 +9,7 @@ import { createInfluencer } from './influencerStore.ts';
 import {
   createTasks, listTasksByCampaign, getTask, findTaskByDraft, updateTask, deleteTask, attachDraft, detachDraft,
   listTargetCandidates, listTargetingHandles, markPosted, countTasksForCampaignDelete, cutoverDraftsToTasks, TaskAttachError,
-  replaceInfluencer,
+  replaceInfluencer, saveGuideMessageKo,
 } from './campaignTaskStore.ts';
 
 const sql = getSql();
@@ -358,4 +358,19 @@ test('안내 메시지(092) — 새 작업은 빈 글자, 여러 줄 왕복, 다
   assert.equal((await listTasksByCampaign(sql, c.id))[0].guideMessage, msg);
   await updateTask(sql, t.id, { guideMessage: '' });
   assert.equal((await getTask(sql, t.id))!.guideMessage, '');
+});
+
+test('안내 메시지 번역(093) — 저장·읽기, 글이 바뀌면 저장 거절, 글을 고쳐도 번역은 남는다(화면이 stale로 판정)', async () => {
+  const client = await createClient(sql, P + '번역');
+  const c = await mkCampaign(client.id, client.name, '번역');
+  const [t] = await createTasks(sql, c.id, { ...baseInput, type: 'quoteRt', items: [{ handle: null, cost: null }] });
+  assert.equal(t.guideMessageKo, null);
+  await updateTask(sql, t.id, { guideMessage: 'あ\nい' });
+  assert.equal(await saveGuideMessageKo(sql, t.id, '다른 글', '번역'), false);
+  assert.equal((await getTask(sql, t.id))!.guideMessageKo, null);
+  assert.equal(await saveGuideMessageKo(sql, t.id, 'あ\nい', '아\n이'), true);
+  assert.deepEqual((await getTask(sql, t.id))!.guideMessageKo, { source: 'あ\nい', text: '아\n이' });
+  assert.deepEqual((await listTasksByCampaign(sql, c.id))[0].guideMessageKo, { source: 'あ\nい', text: '아\n이' });
+  await updateTask(sql, t.id, { guideMessage: 'う' });
+  assert.deepEqual((await getTask(sql, t.id))!.guideMessageKo, { source: 'あ\nい', text: '아\n이' });
 });

@@ -89,6 +89,7 @@ export function useCampaignTaskActions({ campaignId, setTasks, influencerOptions
       return ok;
     },
     setNote: (t: Item, note: string) => patch(t, { note }, { note }),
+    setGuideMessage: (t: Item, guideMessage: string) => patch(t, { guideMessage }, { guideMessage }),
     // 기타 협찬(088) — 무엇을 했는지. 서버가 공백을 정리하므로 같은 정리를 낙관값에도 한다
     setOtherKind: (t: Item, otherKind: string) => { const v = otherKind.trim().replace(/\s+/g, ' '); return patch(t, { otherKind: v }, { otherKind: v }); },
     // 기타 협찬의 완료 확인 — 완료한 날 + (링크 또는 확인 메모). 날짜는 사람이 고른 그대로(X 게시물이 아니다).

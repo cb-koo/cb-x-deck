@@ -344,3 +344,18 @@ test('명부 게이팅 — attachDraft: 원고 핸들이 명부 밖이면 미배
   assert.equal(got!.influencerHandle, null);
   assert.equal((await getDraft(sql, d))!.influencerHandle, P + 'coco');   // 기존 데이터는 바꾸지 않는다
 });
+
+test('안내 메시지(092) — 새 작업은 빈 글자, 여러 줄 왕복, 다른 칸 패치는 유지, 빈 글자로 지우기, 목록에도 실린다', async () => {
+  const client = await createClient(sql, P + '안내');
+  const c = await mkCampaign(client.id, client.name, '안내');
+  const [t] = await createTasks(sql, c.id, { ...baseInput, type: 'quoteRt', items: [{ handle: null, cost: null }] });
+  assert.equal(t.guideMessage, '');
+  const msg = '[協賛]\n@a様、いつもお世話になっております😊\n\n・引用元：URL';
+  assert.equal(await updateTask(sql, t.id, { guideMessage: msg }), true);
+  assert.equal((await getTask(sql, t.id))!.guideMessage, msg);
+  await updateTask(sql, t.id, { note: '메모만' });
+  assert.equal((await getTask(sql, t.id))!.guideMessage, msg);
+  assert.equal((await listTasksByCampaign(sql, c.id))[0].guideMessage, msg);
+  await updateTask(sql, t.id, { guideMessage: '' });
+  assert.equal((await getTask(sql, t.id))!.guideMessage, '');
+});

@@ -45,6 +45,8 @@ export interface TaskRow {
   paymentMethodId: string | null;   // 이 작업에만 쓸 결제 수단(060) — 인플 payment_methods[].id 참조, null = 기본 수단(설계 §8-2)
   // 기타 협찬만(088, koo 11-06) — 무엇을 했는지 한 줄 + 링크 없이 완료한 건의 확인 메모. 다른 유형은 늘 ''
   otherKind: string; doneNote: string;
+  // 인플에게 보낼 안내 메시지(092, koo 12-16) — 작업 패널에서 쓰고 복사해 DM으로 보낸다. 없으면 ''
+  guideMessage: string;
   // 취소(055, ADR 0002) — 삭제가 아니라 상태. cancelledDraft*는 되돌리기용 스냅샷(떼어낸 원고 id·제목)
   cancelledAt: string | null; cancelReason: CancelReason | null; cancelNote: string;
   cancelledDraftId: string | null; cancelledDraftTitle: string | null;
@@ -83,6 +85,7 @@ export interface TaskPatch {
   agreement?: TaskAgreement | null;
   paymentMethodId?: string | null;   // 3값: undefined 유지 · null 기본 수단으로 · id 설정. 인플이 실제로 바뀌면 updateTask가 비운다
   otherKind?: string; doneNote?: string;   // 기타 협찬(088)만 — undefined 유지 · 값(빈 글자 포함) 설정
+  guideMessage?: string;   // 안내 메시지(092) — undefined 유지 · 값(빈 글자 포함) 설정
 }
 export interface TargetCandidate {
   taskId: string; type: TaskType; influencerHandle: string | null; campaignId: string; campaignName: string;
@@ -117,7 +120,7 @@ type Row = {
   removed_at: string | null; removed_reason: string;
   scheduled_on: string | null; visit_on: string | null; cost: unknown; note: string; proof: unknown; payment_method_id: string | null;
   visit_time: string | null; scheduled_time: string | null; agreement: unknown;
-  no_cost: boolean; version: number; other_kind: string; done_note: string; same_visit_of: string | null;
+  no_cost: boolean; version: number; other_kind: string; done_note: string; same_visit_of: string | null; guide_message: string | null;
   cancelled_at: string | null; cancel_reason: CancelReason | null; cancel_note: string;
   cancelled_draft_id: string | null; cancelled_draft_title: string | null;
   settled_elsewhere_at: string | null; settled_elsewhere_note: string; settled_elsewhere_by_name: string | null; cost_change_count: number;
@@ -153,6 +156,7 @@ const toRow = (r: Row): TaskRow => ({
   visitTime: r.visit_time, scheduledTime: r.scheduled_time, agreement: taskAgreementOf(r.agreement),
   paymentMethodId: r.payment_method_id,
   otherKind: r.other_kind ?? '', doneNote: r.done_note ?? '',
+  guideMessage: r.guide_message ?? '',
   cancelledAt: r.cancelled_at, cancelReason: r.cancel_reason, cancelNote: r.cancel_note,
   cancelledDraftId: r.cancelled_draft_id, cancelledDraftTitle: r.cancelled_draft_title,
   settledElsewhereAt: r.settled_elsewhere_at, settledElsewhereNote: r.settled_elsewhere_note, settledElsewhereByName: r.settled_elsewhere_by_name, costChangeCount: r.cost_change_count,
@@ -179,6 +183,7 @@ const SELECT = (sql: postgres.Sql) => sql`
          coalesce((to_jsonb(t)->>'no_cost')::boolean, false) as no_cost,
          coalesce((to_jsonb(t)->>'version')::integer, 1) as version,
          t.other_kind, t.done_note, t.same_visit_of,
+         coalesce(to_jsonb(t)->>'guide_message', '') as guide_message,
          to_char(t.cancelled_at, 'YYYY-MM-DD') as cancelled_at, t.cancel_reason, t.cancel_note,
          t.cancelled_draft_id, t.cancelled_draft_title,
          to_char(t.settled_elsewhere_at, 'YYYY-MM-DD') as settled_elsewhere_at, t.settled_elsewhere_note, t.settled_elsewhere_by_name,
@@ -350,6 +355,7 @@ export async function updateTask(sql: postgres.Sql, id: string, patch: TaskPatch
                                when ${patch.scheduledTime !== undefined} then ${patch.scheduledTime ?? null}::time else scheduled_time end,
       other_kind        = coalesce(${patch.otherKind ?? null}::text, other_kind),
       done_note         = coalesce(${patch.doneNote ?? null}::text, done_note),
+      guide_message     = coalesce(${patch.guideMessage ?? null}::text, guide_message),
       agreement         = case when ${patch.agreement !== undefined} then ${patch.agreement ? sql.json(patch.agreement as never) : null}::jsonb else agreement end,
       payment_method_id = case
         when ${patch.paymentMethodId !== undefined} then ${patch.paymentMethodId ?? null}::text

@@ -307,3 +307,15 @@ test('063) visitOnlyGateError — 방문협찬만, 이 작업의 동의서만, �
   assert.equal(visitOnlyGateError(visit, { scheduledOn: '2026-09-28', scheduledTime: '14:00' }), null);
   assert.equal(visitOnlyGateError(visit, { scheduledTime: null }), null);   // 비우기는 날짜와 무관
 });
+
+// 안내 메시지(092) — 줄바꿈은 보존, 앞뒤 공백만 정리. 빈 글자는 지우기. 상한을 넘으면 자르지 않고 거절. 문자열이 아니면 거절
+test('parseTaskPatch: guideMessage 정리·상한·타입', async () => {
+  const { GUIDE_MESSAGE_MAX, GUIDE_MESSAGE_TOO_LONG_MESSAGE } = await import('./campaignTaskInput.ts');
+  const body = '[協賛]\n@a様\n\n・引用元：URL\n';
+  assert.deepEqual(parseTaskPatch({ guideMessage: `  ${body}  ` }), { ok: true, value: { guideMessage: body.trim() } });
+  assert.deepEqual(parseTaskPatch({ guideMessage: '   ' }), { ok: true, value: { guideMessage: '' } });
+  assert.deepEqual(parseTaskPatch({ guideMessage: 'あ'.repeat(GUIDE_MESSAGE_MAX) }), { ok: true, value: { guideMessage: 'あ'.repeat(GUIDE_MESSAGE_MAX) } });
+  assert.deepEqual(parseTaskPatch({ guideMessage: 'あ'.repeat(GUIDE_MESSAGE_MAX + 1) }), { ok: false, message: GUIDE_MESSAGE_TOO_LONG_MESSAGE });
+  assert.equal(parseTaskPatch({ guideMessage: null }).ok, false);
+  assert.deepEqual(parseTaskPatch({ note: 'x' }), { ok: true, value: { note: 'x' } });   // 안 보내면 건드리지 않는다
+});

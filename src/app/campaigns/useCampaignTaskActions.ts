@@ -3,7 +3,7 @@ import { useCallback, useMemo, type Dispatch, type SetStateAction } from 'react'
 import type { CampaignTaskItem } from '@/lib/campaignStore';
 import type { InfluencerOption } from '@/lib/draftTypes';
 import { suggestTaskCost, type TaskCost } from '@/lib/campaignCost';
-import { patchTaskApi, deleteTaskApi, type TaskPatchRequest } from '@/lib/campaignApi';
+import { patchTaskApi, deleteTaskApi, translateGuideMessageApi, type TaskPatchRequest } from '@/lib/campaignApi';
 import type { ReservationDeleteSummary } from '@/lib/taskDeletionStore';
 import type { TaskAgreementInput } from '@/lib/taskAgreementGuard';
 import type { CostAtPostExtra } from '@/lib/costAtPost';
@@ -90,6 +90,14 @@ export function useCampaignTaskActions({ campaignId, setTasks, influencerOptions
     },
     setNote: (t: Item, note: string) => patch(t, { note }, { note }),
     setGuideMessage: (t: Item, guideMessage: string) => patch(t, { guideMessage }, { guideMessage }),
+    // 번역(093)은 PATCH가 아니다 — 받은 번역을 행에 반영만 한다(다시 열어도 바로 뜨게). 실패 문구는 상자가 직접 보여 준다
+    translateGuideMessage: async (t: Item): Promise<{ ok: true; text: string; source: string } | { ok: false; error: string }> => {
+      const r = await translateGuideMessageApi(campaignId, t.id);
+      if (!r.ok) return { ok: false, error: r.error };
+      const ko = r.data.guideMessageKo;
+      setTasks((cur) => cur.map((x) => (x.id === t.id ? { ...x, guideMessageKo: ko } : x)));
+      return { ok: true, text: ko.text, source: ko.source };
+    },
     // 기타 협찬(088) — 무엇을 했는지. 서버가 공백을 정리하므로 같은 정리를 낙관값에도 한다
     setOtherKind: (t: Item, otherKind: string) => { const v = otherKind.trim().replace(/\s+/g, ' '); return patch(t, { otherKind: v }, { otherKind: v }); },
     // 기타 협찬의 완료 확인 — 완료한 날 + (링크 또는 확인 메모). 날짜는 사람이 고른 그대로(X 게시물이 아니다).

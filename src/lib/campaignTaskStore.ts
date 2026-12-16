@@ -20,6 +20,7 @@ import type { PaymentFee } from './influencerPayment.ts';
 import { peerRatios, bandRatio, type DiffAckKind, type MismatchSource } from './settlementDisplay.ts';   // settlementDisplay는 순수 모듈(이 파일을 import하지 않는다) — 값 순환 없음
 import { kstDate } from './datetime.ts';
 import type { DraftRow } from './draftStore.ts';
+import { guideMessageKoOf, type GuideMessageKo } from './guideMessage.ts';
 // influencerSync.ts 자체는 campaignTaskStore를 import하지 않지만, 전이 그래프까지 확인하면
 // campaignTaskStore → influencerSync → influencerStore(값 import: draftVersionHash from draftStore,
 // listInfluencerCampaigns from campaignStore) → draftStore → campaignTaskStore(값 import: attachDraft)로
@@ -47,6 +48,8 @@ export interface TaskRow {
   otherKind: string; doneNote: string;
   // 인플에게 보낼 안내 메시지(092, koo 12-16) — 작업 패널에서 쓰고 복사해 DM으로 보낸다. 없으면 ''
   guideMessage: string;
+  // 안내 메시지 한국어 번역(093) — source가 지금 guideMessage와 같을 때만 최신. 없으면 null
+  guideMessageKo: GuideMessageKo | null;
   // 취소(055, ADR 0002) — 삭제가 아니라 상태. cancelledDraft*는 되돌리기용 스냅샷(떼어낸 원고 id·제목)
   cancelledAt: string | null; cancelReason: CancelReason | null; cancelNote: string;
   cancelledDraftId: string | null; cancelledDraftTitle: string | null;
@@ -120,7 +123,7 @@ type Row = {
   removed_at: string | null; removed_reason: string;
   scheduled_on: string | null; visit_on: string | null; cost: unknown; note: string; proof: unknown; payment_method_id: string | null;
   visit_time: string | null; scheduled_time: string | null; agreement: unknown;
-  no_cost: boolean; version: number; other_kind: string; done_note: string; same_visit_of: string | null; guide_message: string | null;
+  no_cost: boolean; version: number; other_kind: string; done_note: string; same_visit_of: string | null; guide_message: string | null; guide_message_ko: unknown;
   cancelled_at: string | null; cancel_reason: CancelReason | null; cancel_note: string;
   cancelled_draft_id: string | null; cancelled_draft_title: string | null;
   settled_elsewhere_at: string | null; settled_elsewhere_note: string; settled_elsewhere_by_name: string | null; cost_change_count: number;
@@ -157,6 +160,7 @@ const toRow = (r: Row): TaskRow => ({
   paymentMethodId: r.payment_method_id,
   otherKind: r.other_kind ?? '', doneNote: r.done_note ?? '',
   guideMessage: r.guide_message ?? '',
+  guideMessageKo: guideMessageKoOf(r.guide_message_ko),
   cancelledAt: r.cancelled_at, cancelReason: r.cancel_reason, cancelNote: r.cancel_note,
   cancelledDraftId: r.cancelled_draft_id, cancelledDraftTitle: r.cancelled_draft_title,
   settledElsewhereAt: r.settled_elsewhere_at, settledElsewhereNote: r.settled_elsewhere_note, settledElsewhereByName: r.settled_elsewhere_by_name, costChangeCount: r.cost_change_count,
@@ -183,7 +187,7 @@ const SELECT = (sql: postgres.Sql) => sql`
          coalesce((to_jsonb(t)->>'no_cost')::boolean, false) as no_cost,
          coalesce((to_jsonb(t)->>'version')::integer, 1) as version,
          t.other_kind, t.done_note, t.same_visit_of,
-         coalesce(to_jsonb(t)->>'guide_message', '') as guide_message,
+         coalesce(to_jsonb(t)->>'guide_message', '') as guide_message, to_jsonb(t)->'guide_message_ko' as guide_message_ko,
          to_char(t.cancelled_at, 'YYYY-MM-DD') as cancelled_at, t.cancel_reason, t.cancel_note,
          t.cancelled_draft_id, t.cancelled_draft_title,
          to_char(t.settled_elsewhere_at, 'YYYY-MM-DD') as settled_elsewhere_at, t.settled_elsewhere_note, t.settled_elsewhere_by_name,
@@ -960,4 +964,13 @@ export async function listOtherKinds(sql: postgres.Sql, limit = 30): Promise<Arr
      order by count(*) desc, max(created_at) desc
      limit ${limit}`;
   return rows;
+}
+
+// 안내 메시지 번역 저장(093) — 번역하는 사이 글이 바뀌었으면(다른 사람이 고침) 저장하지 않는다(false).
+// updated_at·version은 건드리지 않는다 — 번역은 작업 내용이 바뀐 것이 아니다.
+export async function saveGuideMessageKo(sql: postgres.Sql, id: string, source: string, text: string): Promise<boolean> {
+  if (!isUuidLike(id)) return false;
+  const rows = await sql`update campaign_task set guide_message_ko = ${sql.json({ source, text } as never)}
+    where id = ${id} and guide_message = ${source} returning id`;
+  return rows.length > 0;
 }

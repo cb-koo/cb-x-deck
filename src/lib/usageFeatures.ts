@@ -23,6 +23,7 @@ const FEATURE: Record<string, string> = {
   'anthropic.draftRegen': '원고 부분 재생성',
   'anthropic.draftRewrite': '원고 다시 쓰기',
   'anthropic.draftTranslate': '원고 번역',
+  'anthropic.guideMessageTranslate': '안내 메시지 번역',
   'anthropic.influencerClassify': '계정 분석',
   'anthropic.influencerClassifyRt': '계정 분석',
   'anthropic.influencerNormalize': '계정 분석',

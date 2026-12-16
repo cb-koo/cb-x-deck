@@ -1123,8 +1123,9 @@ export function TaskPanel({
                   : field === 'draft' ? sectionBox('draft', task, fieldLabel(field, task.type), renderEditField(field, task))
                   : field === 'note' ? sectionBox('memo', task, fieldLabel(field, task.type), renderEditField(field, task))
                   // 안내 메시지(092) — 접는 상자가 아니라 늘 펼친 상자다(보내기 전에 바로 쓰고 복사하는 칸). 제목 줄 오른쪽이 [복사]
-                  : field === 'message' ? <GuideMessageSection key={`gm:${task.id}`} value={task.guideMessage} readOnly={!!task.cancelledAt}
-                                                               onSave={(next) => void actions.setGuideMessage(task, next)} />
+                  : field === 'message' ? <GuideMessageSection key={`gm:${task.id}`} value={task.guideMessage} ko={task.guideMessageKo} readOnly={!!task.cancelledAt}
+                                                               onSave={(next) => actions.setGuideMessage(task, next)}
+                                                               onTranslate={() => actions.translateGuideMessage(task)} />
                   : <PanelSection title={fieldLabel(field, task.type)}>{renderEditField(field, task)}</PanelSection>}
                 {/* 협찬 동의서(063) — 방문협찬만, 일정 상자 바로 아래. 새 작업 폼엔 없다(올릴 경로가 작업 id에 묶여 있어 만든 뒤에 붙인다) */}
                 {/* 같은 방문 게시물(089) — 원래 작업의 일정 상자 바로 아래. 연결 작업 목록 + [게시물 하나 더](게시 여부와 상관없이) */}

@@ -213,7 +213,7 @@ test('캠페인 화면 — 원고 칸엔 무엇을 했는지, 표시 순서 끝�
   assert.deepEqual(draftCell({ ...row, otherKind: '' } as FlowRow), { text: '미정', muted: true, title: '' });
   assert.equal(DISPLAY_TYPE_ORDER.at(-1), 'other');
   assert.ok(!X_TYPE_ORDER.includes('other'));
-  assert.deepEqual(PANEL_FIELD_ORDER.other, ['influencer', 'otherKind', 'cost', 'scheduled', 'note']);
+  assert.deepEqual(PANEL_FIELD_ORDER.other, ['influencer', 'otherKind', 'cost', 'scheduled', 'message', 'note']);
   assert.equal(profilePromptFor({ option: { id: 'i1', handle: 'yumi', pricing: {} } as never, type: 'other', cost: { amount: 1, currency: 'KRW' } }), null);
 });
 

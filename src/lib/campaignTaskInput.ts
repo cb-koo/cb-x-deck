@@ -222,6 +222,15 @@ export function parseTaskCreate(body: unknown): Parsed<TaskCreateBody> {
   } };
 }
 
+// 안내 메시지(092) — 인플에게 보낼 DM 문안. 줄바꿈은 그대로 두고 앞뒤 공백만 정리한다. 길면 거절(몰래 자르지 않는다)
+export const GUIDE_MESSAGE_MAX = 4000;
+export const GUIDE_MESSAGE_TOO_LONG_MESSAGE = `안내 메시지는 ${GUIDE_MESSAGE_MAX.toLocaleString('en-US')}자 안으로 적어 주세요`;
+export function parseGuideMessage(v: unknown): Parsed<string> {
+  if (typeof v !== 'string') return fail('안내 메시지를 확인해 주세요');
+  const s = v.trim();
+  return s.length > GUIDE_MESSAGE_MAX ? fail(GUIDE_MESSAGE_TOO_LONG_MESSAGE) : { ok: true, value: s };
+}
+
 // 파서는 멤버를 모르므로 증빙은 경로만 넘긴다 — 라우트가 by/byName/at을 붙여 TaskPatch.proof를 만든다(§5-1).
 // 협찬 동의서(063)도 같다 — {경로·이름·크기·형식}만 받고, 올린 사람·시각은 라우트가 붙여 TaskPatch.agreement로.
 // costReason(스펙 2026-10-07 §6) — 작업 금액을 바꾸는 이유. 스토어 패치(TaskPatch)가 아니라 이력(task_change.reason)으로 간다.
@@ -273,6 +282,7 @@ export function parseTaskPatch(body: unknown): Parsed<TaskPatchParsed> {
   if ('noCost' in b) { if (typeof b.noCost !== 'boolean') return fail('비용 없음 여부를 확인해 주세요'); out.noCost = b.noCost; }
   if ('costReason' in b) out.costReason = typeof b.costReason === 'string' ? b.costReason.trim().slice(0, COST_REASON_MAX) : '';
   if ('note' in b) out.note = typeof b.note === 'string' ? b.note.trim() : '';
+  if ('guideMessage' in b) { const r = parseGuideMessage(b.guideMessage); if (!r.ok) return r; out.guideMessage = r.value; }
   if ('proof' in b) {
     if (b.proof === null) out.proofUrl = null;
     else if (isTaskProofPath(b.proof)) out.proofUrl = b.proof;

@@ -304,13 +304,13 @@ export function restoreMessage(r: 'reattached' | 'taken' | 'gone' | 'none'): str
     : '되돌렸어요';
 }
 
-// 패널 칸 순서(§4-2, koo 09-18)
-export type PanelField = 'influencer' | 'otherKind' | 'cost' | 'draft' | 'target' | 'scheduled' | 'dates' | 'note';
+// 패널 칸 순서(§4-2, koo 09-18). 안내 메시지(092, koo 12-16)는 전 유형, 메모 바로 위 — 만든 작업에만 있다(새 작업 폼은 뺀다)
+export type PanelField = 'influencer' | 'otherKind' | 'cost' | 'draft' | 'target' | 'scheduled' | 'dates' | 'message' | 'note';
 export const PANEL_FIELD_ORDER: Record<TaskType, PanelField[]> = {
-  post: ['influencer', 'cost', 'draft', 'scheduled', 'note'],
-  quoteRt: ['influencer', 'cost', 'draft', 'target', 'scheduled', 'note'],
-  rt: ['influencer', 'cost', 'target', 'scheduled', 'note'],
-  visit: ['influencer', 'dates', 'cost', 'draft', 'note'],
+  post: ['influencer', 'cost', 'draft', 'scheduled', 'message', 'note'],
+  quoteRt: ['influencer', 'cost', 'draft', 'target', 'scheduled', 'message', 'note'],
+  rt: ['influencer', 'cost', 'target', 'scheduled', 'message', 'note'],
+  visit: ['influencer', 'dates', 'cost', 'draft', 'message', 'note'],
   // 기타 협찬 — 원고·대상 없음. '무엇을 했는지'(other_kind)가 원고 자리를 대신한다
-  other: ['influencer', 'otherKind', 'cost', 'scheduled', 'note'],
+  other: ['influencer', 'otherKind', 'cost', 'scheduled', 'message', 'note'],
 };

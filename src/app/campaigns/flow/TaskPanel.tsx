@@ -26,6 +26,7 @@ import { TargetPicker, candidateLabel, type TargetValue } from '../TargetPicker'
 import type { useCampaignTaskActions } from '../useCampaignTaskActions';
 import { DraftMode, type DraftTab } from './draft/DraftMode';
 import { PanelSection, SectionBadge, type SectionDisclosure } from './panel/PanelSection';
+import { GuideMessageSection } from './panel/GuideMessageSection';
 import { taskSectionOpen, visitPhaseFromRow, type TaskSectionKey, type TaskSectionPrefs } from '@/lib/taskSectionView';
 import { ENDED_PHASES, type VisitPhase } from '@/lib/reservationPolicy';
 import { TimeField } from './panel/TimeField';
@@ -592,6 +593,7 @@ export function TaskPanel({
       case 'target': return `${TASK_TYPE_LABEL[type]} 대상`;
       case 'scheduled': return type === 'other' ? '예정일' : '게시 예정일';
       case 'dates': return '일정';
+      case 'message': return '안내 메시지';
       case 'note': return '메모';
     }
   }
@@ -876,7 +878,8 @@ export function TaskPanel({
                  onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur(); }}
                  placeholder="한 줄"
                  className="h-10 w-full rounded-md border border-x-border-strong bg-white px-2.5 text-content outline-none focus:border-x-blue" />
-        );
+        );      // 안내 메시지는 상자째 GuideMessageSection이 그린다(제목 줄의 [복사] 때문에) — 여기로 오지 않는다
+      case 'message': return null;
     }
   }
 
@@ -893,7 +896,7 @@ export function TaskPanel({
   // 이미 고른 원고(newDraft)가 있으면 원고 칸은 남긴다 — 숨기면 [만들기]가 보이지 않는 원고를 함께 붙인다.
   const reservationMode = newType === 'visit' && productFeatures?.reservations === true;
   const newFieldOrder: PanelField[] = newType
-    ? PANEL_FIELD_ORDER[newType].filter((f) => !(reservationMode && (f === 'dates' || (f === 'draft' && !newDraft))))
+    ? PANEL_FIELD_ORDER[newType].filter((f) => f !== 'message' && !(reservationMode && (f === 'dates' || (f === 'draft' && !newDraft))))
     : [];
   function renderNewField(field: PanelField): ReactNode {
     switch (field) {
@@ -996,6 +999,7 @@ export function TaskPanel({
           <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="한 줄"
                  className="h-10 w-full rounded-md border border-x-border-strong bg-white px-2.5 text-content outline-none focus:border-x-blue" />
         );
+      case 'message': return null;   // 새 작업 폼엔 없다(newFieldOrder가 뺀다)
       case 'draft': {
         // 원고 칸(스펙 §4-1) — 모양은 편집 패널(renderEditField 'draft')과 같다. 다른 점은 [떼기]가
         // 서버 detach가 아니라 폼에서 내려놓는 것뿐이다(위 detachNewDraft) — 아직 어디에도 안 붙어서다.
@@ -1118,6 +1122,9 @@ export function TaskPanel({
                   : field === 'cost' ? sectionBox('money', task, fieldLabel(field, task.type), renderEditField(field, task))
                   : field === 'draft' ? sectionBox('draft', task, fieldLabel(field, task.type), renderEditField(field, task))
                   : field === 'note' ? sectionBox('memo', task, fieldLabel(field, task.type), renderEditField(field, task))
+                  // 안내 메시지(092) — 접는 상자가 아니라 늘 펼친 상자다(보내기 전에 바로 쓰고 복사하는 칸). 제목 줄 오른쪽이 [복사]
+                  : field === 'message' ? <GuideMessageSection key={`gm:${task.id}`} value={task.guideMessage} readOnly={!!task.cancelledAt}
+                                                               onSave={(next) => void actions.setGuideMessage(task, next)} />
                   : <PanelSection title={fieldLabel(field, task.type)}>{renderEditField(field, task)}</PanelSection>}
                 {/* 협찬 동의서(063) — 방문협찬만, 일정 상자 바로 아래. 새 작업 폼엔 없다(올릴 경로가 작업 id에 묶여 있어 만든 뒤에 붙인다) */}
                 {/* 같은 방문 게시물(089) — 원래 작업의 일정 상자 바로 아래. 연결 작업 목록 + [게시물 하나 더](게시 여부와 상관없이) */}

@@ -1,4 +1,5 @@
 import { recordUsageSafe } from './usageStore.ts';
+import { ScrapeCreatorsClient } from './scrapeCreators.ts';
 
 const DEFAULT_BASE = 'https://api.getxapi.com';
 
@@ -37,6 +38,26 @@ export class GetxapiAuthError extends Error {
   }
 }
 
+// 402 = getxapi 크레딧 소진(12-18 ISSUE-019). 대체 출처(ScrapeCreators)로 넘어가는 신호.
+export class GetxapiCreditsError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'GetxapiCreditsError';
+  }
+}
+
+// 크레딧이 떨어졌을 때 대신 묻는 곳 — 지금은 게시물 상세와 계정 조회만 대체한다(나머지는 대응 기능이 없거나 모양이 달라 범위 밖).
+export interface GetxapiFallback {
+  getTweetDetail(tweetId: string): Promise<RawTweet | null>;
+  getUserInfo(userName: string): Promise<UserInfo | null>;
+}
+
+// 한 번 402를 보면 10분 동안은 getxapi를 건너뛰고 바로 대체 출처로 간다(매 호출마다 402 왕복을 안 하게).
+// 서버 인스턴스마다 따로 기억한다 — 충전 후 늦어도 10분 안에 getxapi로 돌아온다.
+const CREDITS_OUT_PAUSE_MS = 10 * 60 * 1000;
+let creditsOutUntil = 0;
+export function resetCreditsOutForTest(): void { creditsOutUntil = 0; }
+
 export interface GetxapiClientOptions {
   apiKey: string;
   baseUrl?: string;
@@ -46,6 +67,8 @@ export interface GetxapiClientOptions {
   onUsage?: (ev: { operation: string; ok: boolean; status: number }) => void;
   // 사용량 화면에서 기능별로 나눠 보이게 — 'channels'면 getxapi.userTweets가 getxapi.channels.userTweets로 기록된다(usageFeatures 라벨)
   usagePrefix?: string;
+  fallback?: GetxapiFallback;
+  now?: () => number;
 }
 
 export class GetxapiClient {
@@ -71,7 +94,30 @@ export class GetxapiClient {
     return this.get<SearchPage>(`/twitter/user/tweets?${qs}`);
   }
 
+  // 크레딧 소진(402)이면 대체 출처로. 대체 출처가 없으면 그대로 던진다.
+  private async withFallback<T>(primary: () => Promise<T>, fallback: ((f: GetxapiFallback) => Promise<T>) | null): Promise<T> {
+    const fb = this.opts.fallback;
+    const now = this.opts.now ?? Date.now;
+    if (fb && fallback && creditsOutUntil > now()) return fallback(fb);
+    try {
+      return await primary();
+    } catch (e) {
+      if (!(e instanceof GetxapiCreditsError) || !fb || !fallback) throw e;
+      creditsOutUntil = now() + CREDITS_OUT_PAUSE_MS;
+      console.warn('getxapi 크레딧 소진(402) — ScrapeCreators로 대신 조회합니다');
+      return fallback(fb);
+    }
+  }
+
   async getUserInfo(userName: string): Promise<UserInfo> {
+    return this.withFallback(() => this.getUserInfoPrimary(userName), async (fb) => {
+      const info = await fb.getUserInfo(userName);
+      if (!info) throw new Error(`404 from scrapecreators profile: ${userName}`);
+      return info;
+    });
+  }
+
+  private async getUserInfoPrimary(userName: string): Promise<UserInfo> {
     const qs = new URLSearchParams({ userName });
     const raw = await this.get<{ data?: Record<string, unknown> }>(`/twitter/user/info?${qs}`);
     const d = raw.data ?? {};
@@ -90,12 +136,16 @@ export class GetxapiClient {
 
   // 인용 트윗 보강용 상세 조회 — 404/400(삭제·비공개)은 재시도 없이 null
   async getTweetDetail(tweetId: string): Promise<RawTweet | null> {
+    return this.withFallback(() => this.getTweetDetailPrimary(tweetId), (fb) => fb.getTweetDetail(tweetId));
+  }
+
+  private async getTweetDetailPrimary(tweetId: string): Promise<RawTweet | null> {
     const qs = new URLSearchParams({ id: tweetId });
     try {
       const raw = await this.get<{ data?: RawTweet }>(`/twitter/tweet/detail?${qs}`);
       return raw.data ?? null;
     } catch (e) {
-      if (e instanceof GetxapiAuthError) throw e;
+      if (e instanceof GetxapiAuthError || e instanceof GetxapiCreditsError) throw e;
       if (/^(400|404) from /.test((e as Error).message)) return null;
       throw e;
     }
@@ -165,6 +215,12 @@ export class GetxapiClient {
         const txt = await res.text().catch(() => '');
         throw new GetxapiAuthError(`401 from ${path}: ${txt}`);
       }
+      if (res.status === 402) {
+        // 실패도 남긴다 — 성공만 기록하면 크레딧이 떨어진 뒤 사용량 화면에서 멈춘 걸 알 수 없다(ISSUE-019)
+        this.opts.onUsage?.({ operation: GetxapiClient.opFromPath(path), ok: false, status: 402 });
+        const txt = await res.text().catch(() => '');
+        throw new GetxapiCreditsError(`402 from ${path}: ${txt}`);
+      }
       if (res.status === 429 || res.status >= 500) {
         if (attempt++ >= this.maxRetries) throw new Error(`${res.status} from ${path} after ${this.maxRetries} retries`);
         const retryAfter = Number(res.headers.get('retry-after'));
@@ -187,10 +243,15 @@ export class GetxapiClient {
 export function makeClient(opts: { maxRetries?: number; usagePrefix?: string } = {}): GetxapiClient {
   const apiKey = process.env.GETXAPI_KEY;
   if (!apiKey) throw new Error('GETXAPI_KEY not set');
+  const scKey = process.env.SCRAPECREATORS_API_KEY;
   return new GetxapiClient({
     apiKey,
     ...(opts.maxRetries !== undefined ? { maxRetries: opts.maxRetries } : {}),
     ...(opts.usagePrefix ? { usagePrefix: opts.usagePrefix } : {}),
     onUsage: (ev) => recordUsageSafe({ api: 'getxapi', operation: ev.operation, ok: ev.ok, httpStatus: ev.status, units: 1 }),
+    ...(scKey ? { fallback: new ScrapeCreatorsClient({
+      apiKey: scKey,
+      onUsage: (ev) => recordUsageSafe({ api: 'scrapecreators', operation: ev.operation, ok: ev.ok, httpStatus: ev.status, units: 1 }),
+    }) } : {}),
   });
 }

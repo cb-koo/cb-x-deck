@@ -11,6 +11,9 @@ const FEATURE: Record<string, string> = {
   'getxapi.channels.userInfo': 'X 업로드 현황',
   'getxapi.channels.userTweets': 'X 업로드 현황',
   'getxapi.channels.tweetDetail': 'X 업로드 현황',
+  // getxapi 크레딧이 떨어졌을 때 대신 조회(ISSUE-019)
+  'scrapecreators.tweetDetail': '게시물 조회 (대체)',
+  'scrapecreators.userInfo': '계정 조회 (대체)',
   'exa.search': '웹 기사 검색',
   'anthropic.suggest': '키워드 추천',
   'anthropic.translate': '번역',
@@ -40,6 +43,7 @@ const FEATURE: Record<string, string> = {
 export function featureLabel(operation: string): string {
   if (FEATURE[operation]) return FEATURE[operation];
   if (operation.startsWith('getxapi.')) return 'X 데이터 (기타)';
+  if (operation.startsWith('scrapecreators.')) return 'X 데이터 (대체)';
   if (operation.startsWith('exa.')) return '웹 검색 (기타)';
   if (operation.startsWith('anthropic.')) return 'AI (기타)';
   if (operation.startsWith('googleads.')) return '검색 트렌드 수집';
@@ -48,6 +52,7 @@ export function featureLabel(operation: string): string {
 
 const API: Record<string, string> = {
   getxapi: 'getxapi (X 데이터)',
+  scrapecreators: 'ScrapeCreators (X 데이터 대체)',
   exa: 'Exa (웹 검색)',
   anthropic: 'Anthropic (AI)',
   googleads: 'Google Ads (검색량, 무료)',

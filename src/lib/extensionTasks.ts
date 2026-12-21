@@ -8,6 +8,7 @@ import {
   type DeadlineMode, type StoredEndKind, type VisitAction, type VisitPhase,
 } from './reservationPolicy.ts';
 import { sameVisitCreateError } from './sameVisit.ts';
+import type { SharedMemoPreview } from './sharedMemoStore.ts';
 
 export type TaskBucket = 'active' | 'completed' | 'ended';
 export const TASK_BUCKETS: readonly TaskBucket[] = ['active', 'completed', 'ended'];
@@ -70,6 +71,9 @@ export interface TaskDto {
   posts: VisitPost[];           // 원래 작업의 연결 작업(만든 순서, 취소 제외). 없으면 []
   otherKind: string | null;   // type이 other가 아니면 null
   doneNote: string | null;
+  // 공용 메모(정산팀과 함께, 094) 미리보기 — 작업 목록·상세 라우트가 붙인다(toTaskDto는 모른다). 글·이미지가 없으면 null,
+  // 표가 없는 DB면 칸 자체를 뺀다(확장은 칸이 없으면 옛 서버로 보고 미리보기를 그리지 않는다).
+  sharedMemo?: SharedMemoPreview | null;
 }
 
 export interface ClassifiedTask {

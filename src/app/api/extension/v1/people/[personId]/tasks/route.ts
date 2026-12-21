@@ -6,6 +6,7 @@ import { loadTaskFacts } from '@/lib/extensionReadStore';
 import { classifyTask, compareClassified, decodeCursor, pageOf, TASK_BUCKETS, TASK_PAGE_LIMIT, toTaskDto, type TaskBucket } from '@/lib/extensionTasks';
 import { kstToday } from '@/lib/datetime';
 import { isUuidLike } from '@/lib/uuid';
+import { sharedMemoPreviews } from '@/lib/sharedMemoStore';
 
 export const OPTIONS = extPreflight;
 
@@ -36,8 +37,10 @@ export async function GET(req: Request, ctx: { params: Promise<{ personId: strin
       .filter(({ c }) => c.bucket === bucket)
       .sort(compareClassified);
     const page = pageOf(rows, offset, limit);
+    // 카드의 공용 메모 미리보기(094) — 이 페이지 작업만 한 번에. 표가 없는 DB면 칸을 뺀다.
+    const previews = await sharedMemoPreviews(sql, page.items.map(({ t }) => t.id));
     return extOk(req, requestId, {
-      items: page.items.map(({ t, c }) => toTaskDto(t, c, person.id, today, origin)),
+      items: page.items.map(({ t, c }) => ({ ...toTaskDto(t, c, person.id, today, origin), ...(previews ? { sharedMemo: previews.get(t.id) ?? null } : {}) })),
       total: page.total,
       nextCursor: page.nextCursor,
     });

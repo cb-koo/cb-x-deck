@@ -15,8 +15,9 @@ import { agreementUrl, createAgreementUpload, finalizeAgreement, removeAgreement
 import { registerInfluencer } from './influencerRegistration.ts';
 import { toPersonSummary } from './extensionReadStore.ts';
 import { deleteTask, hasActiveRequest } from './campaignTaskStore.ts';
-import { withSharedMemoFileCleanup, sharedMemoPathsOfTasks } from './sharedMemoStore.ts';
+import { withSharedMemoFileCleanup, sharedMemoPathsOfTasks, sharedMemoPreviews } from './sharedMemoStore.ts';
 import { sharedMemoFiles } from './sharedMemoFiles.ts';
+import { extensionSharedMemo } from './extensionSharedMemo.ts';
 
 export async function productFeatures(sql: postgres.Sql) {
   const [row] = await sql<Array<{ ready: boolean }>>`select to_regclass('visit_reservation') is not null and to_regclass('clinic_settings') is not null
@@ -95,7 +96,14 @@ export async function extensionProductDispatch(req: Request, path: string[], act
     if (method === 'GET' && !action) {
       const { fact, personId } = await taskFact(sql, id), today = kstToday();
       const [reservation] = await sql<Array<{ id: string }>>`select id from visit_reservation where task_id = ${id}`;
-      return reply({ ...toTaskDto(fact, classifyTask(fact, today), personId ?? '', today, origin), reservationId: reservation?.id ?? null });
+      const previews = await sharedMemoPreviews(sql, [id]);
+      return reply({ ...toTaskDto(fact, classifyTask(fact, today), personId ?? '', today, origin), reservationId: reservation?.id ?? null,
+        ...(previews ? { sharedMemo: previews.get(id) ?? null } : {}) });
+    }
+    // 공용 메모(정산팀과 함께, 094) — 웹 작업 패널·정산과 같은 메모(extensionSharedMemo.ts)
+    if (action === 'shared-memo') {
+      const r = await extensionSharedMemo(sql, req, actor, id, path.slice(3), body);
+      return reply(r.data, r.status);
     }
     if (method === 'GET' && action === 'reservation') {
       const [reservation] = await sql<Array<{ id: string }>>`select id from visit_reservation where task_id = ${id}`;

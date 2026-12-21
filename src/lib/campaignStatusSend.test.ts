@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sendCampaignStatus, authorize, pickChannel, ALLOWED_CHANNELS, type SendDeps } from './campaignStatusSend.ts';
+import { sendCampaignStatus, sendCampaignRecap, recapWeekStart, authorize, pickChannel, ALLOWED_CHANNELS, type SendDeps } from './campaignStatusSend.ts';
 import { buildOverview, resolveWeek, type Overview } from './campaignOverview.ts';
 import type { CampaignRow } from './campaignStore.ts';
 import type { SlackBlock } from './campaignStatusSlack.ts';
@@ -21,6 +21,7 @@ function deps(over: Partial<SendDeps> & { at?: string; overview?: Overview } = {
   const d: SendDeps = {
     now: () => new Date(over.at ?? '2026-11-12T01:30:00Z'),
     loadOverview: async () => over.overview ?? withCard,
+    loadChanges: async () => [],
     renderPng: async () => { renders++; return new ArrayBuffer(4); },
     upload: async () => 'F9',
     post: async (channel, msg) => { posted.push({ channel, msg }); return { ts: '1.2' }; },
@@ -125,4 +126,82 @@ test('이미지 없는 메시지의 전송 오류는 다시 보내지 않고 던
   const { d } = deps({ overview: empty, post: async () => { calls++; throw new SlackApiError('chat.postMessage', 'invalid_blocks'); } });
   await assert.rejects(sendCampaignStatus('C0CGWSFBDPV', d), /invalid_blocks/);
   assert.equal(calls, 1);
+});
+
+// ── 계획 변경 내역(koo 12-21) ──────────────────────────────────────
+const textOf = (blocks: SlackBlock[]) => JSON.stringify(blocks);
+
+test('현황: 변경 내역은 직전 현황 회차부터 지금까지, 이번 주 캠페인만 묻는다', async () => {
+  const calls: Array<{ ids: string[]; from: string; to: string }> = [];
+  const { d, posted } = deps({
+    loadChanges: async (ids, from, to) => {
+      calls.push({ ids, from: from.toISOString(), to: to.toISOString() });
+      return [{ kind: 'add', at: '2026-11-11T07:00:00Z', who: 'moeka aramaki', campaignId: 'c' }];
+    },
+  });
+  await sendCampaignStatus('C0CGWSFBDPV', d);
+  // 11/12(목) 10:30 회차 → 직전 = 11/11(수) 10:30 = 01:30Z
+  assert.deepEqual(calls, [{ ids: ['c'], from: '2026-11-11T01:30:00.000Z', to: '2026-11-12T01:30:00.000Z' }]);
+  const t = textOf(posted[0].msg.blocks);
+  assert.match(t, /📝 직전 알림\(11\/11 \(수\) 10:30\) 이후 계획 \+1건/);
+  assert.match(t, /11\/11 moeka aramaki: 가 \+1/);
+});
+
+test('현황: 변경 내역이 실패해도 본 알림은 보낸다', async () => {
+  const { d, posted, logs } = deps({ loadChanges: async () => { throw new Error('db down'); } });
+  const r = await sendCampaignStatus('C0CGWSFBDPV', d);
+  assert.equal('sent' in r && r.sent, true);
+  assert.ok(!textOf(posted[0].msg.blocks).includes('📝'));
+  assert.match(logs[0], /변경 내역 없이 보냄/);
+});
+
+test('현황: 변경이 없으면 "변경 없음" 한 줄', async () => {
+  const { d, posted } = deps();
+  await sendCampaignStatus('C0CGWSFBDPV', d);
+  assert.match(textOf(posted[0].msg.blocks), /이후 계획 변경 없음/);
+});
+
+test('recapWeekStart: 월 09:00(한국)에 보내면 지난주 월요일', () => {
+  assert.equal(recapWeekStart(new Date('2026-12-21T00:00:00Z')), '2026-12-14');
+  // UTC로는 일요일 밤이지만 한국은 월요일
+  assert.equal(recapWeekStart(new Date('2026-12-20T15:30:00Z')), '2026-12-14');
+});
+
+test('결산: 지난주를 읽고, 변경 내역은 그 주 첫 현황 알림(월 18:00)부터, 결산 이미지를 그린다', async () => {
+  const weeks: Array<string | null> = [], windows: string[] = [], recapFlags: boolean[] = [];
+  const { d, posted } = deps({
+    at: '2026-11-16T00:00:00Z',   // 11/16(월) 09:00 KST
+    loadOverview: async (w) => { weeks.push(w); return withCard; },
+    loadChanges: async (_ids, from) => { windows.push(from.toISOString()); return []; },
+    renderPng: async (_o, _at, recap) => { recapFlags.push(recap === true); return new ArrayBuffer(4); },
+  });
+  const r = await sendCampaignRecap('C0CGWSFBDPV', d);
+  assert.deepEqual(r, { sent: true, channel: 'C0CGWSFBDPV', ts: '1.2', withImage: true });
+  assert.deepEqual(weeks, ['2026-11-09']);
+  assert.deepEqual(windows, ['2026-11-09T09:00:00.000Z']);   // 11/9(월) 18:00 KST (withCard의 주)
+  assert.deepEqual(recapFlags, [true]);
+  assert.match(posted[0].msg.text, /캠페인 결산/);
+});
+
+test('결산: 공휴일 월요일은 건너뛴다', async () => {
+  const { d, posted } = deps({ at: '2026-10-04T15:00:00Z' });   // 10/5(월, 대체공휴일) 00:00 KST
+  assert.deepEqual(await sendCampaignRecap('C0CGWSFBDPV', d), { skipped: 'holiday', name: '대체공휴일(개천절)' });
+  assert.equal(posted.length, 0);
+});
+
+test('결산: 변경 내역 머리 줄은 첫 알림 때 계획 → 결산, 줄은 사람별', async () => {
+  const { d, posted } = deps({
+    at: '2026-11-16T00:00:00Z',
+    loadChanges: async () => [
+      { kind: 'add', at: '2026-11-10T05:00:00Z', who: 'moeka aramaki', campaignId: 'c' },
+      { kind: 'add', at: '2026-11-12T05:00:00Z', who: 'moeka aramaki', campaignId: 'c' },
+      { kind: 'cancel', at: '2026-11-13T03:00:00Z', who: null, campaignId: 'c' },
+    ],
+  });
+  await sendCampaignRecap('C0CGWSFBDPV', d);
+  const t = textOf(posted[0].msg.blocks);
+  // withCard의 계획은 0건 → 첫 알림 때 = 0 − 2 + 1 → 음수는 0
+  assert.match(t, /📝 첫 알림\(11\/9 \(월\) 18:00\) 때 계획 0건 → 결산 0건 \(\+2건, −1건\)/);
+  assert.match(t, /• moeka aramaki \(11\/10~11\/12\): 가 \+2/);
+  assert.match(t, /• 진행 안 됨 \(11\/13\): 가 −1/);
 });

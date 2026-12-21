@@ -20,18 +20,18 @@ function loadFonts() {
   return fonts;
 }
 
-export function statusImageResponse(o: Overview, sentAt: Date, fontList: Awaited<ReturnType<typeof loadFonts>>): ImageResponse {
-  return new ImageResponse(<StatusImage o={o} sentAt={sentAt} />, {
+export function statusImageResponse(o: Overview, sentAt: Date, fontList: Awaited<ReturnType<typeof loadFonts>>, recap = false): ImageResponse {
+  return new ImageResponse(<StatusImage o={o} sentAt={sentAt} recap={recap} />, {
     width: LAYOUT_W * X, height: imageHeight(o.cards.length), fonts: fontList,
     headers: { 'Cache-Control': 'no-store' },
   });
 }
 
-export async function renderStatusPng(o: Overview, sentAt: Date): Promise<ArrayBuffer> {
-  const res = statusImageResponse(o, sentAt, await loadFonts());
+export async function renderStatusPng(o: Overview, sentAt: Date, recap = false): Promise<ArrayBuffer> {
+  const res = statusImageResponse(o, sentAt, await loadFonts(), recap);
   return res.arrayBuffer();
 }
 
-export async function renderStatusResponse(o: Overview, sentAt: Date): Promise<ImageResponse> {
-  return statusImageResponse(o, sentAt, await loadFonts());
+export async function renderStatusResponse(o: Overview, sentAt: Date, recap = false): Promise<ImageResponse> {
+  return statusImageResponse(o, sentAt, await loadFonts(), recap);
 }

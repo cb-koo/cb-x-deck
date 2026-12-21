@@ -29,8 +29,9 @@ export function sentAtLabel(sentAt: Date): string {
 
 const mrkdwn = (text: string): SlackBlock => ({ type: 'section', text: { type: 'mrkdwn', text } });
 
+// changes: 계획 변경 내역 mrkdwn(planChangeText) — 요약 바로 아래에 붙는다. 없으면(null) 블록을 빼고 기존과 같다
 export function buildStatusMessage(
-  o: Overview, sentAt: Date, opts: { pageUrl: string; imageFileId: string | null },
+  o: Overview, sentAt: Date, opts: { pageUrl: string; imageFileId: string | null; changes?: string | null },
 ): { text: string; blocks: SlackBlock[] } {
   const week = weekLabel(o.week.weekStart);
   const t = o.tiles;
@@ -54,7 +55,7 @@ export function buildStatusMessage(
     `🗓️ 남은 게시 예정  *${t.remaining}건*${d.remaining ? `  ${d.remaining}` : ''}`,
     ...(unset.length ? [`⚪ 세팅 전  *${unset.length}개*  ${withMore(unset.slice(0, LIST_MAX), unset.length - LIST_MAX)}`] : []),
   ];
-  const blocks: SlackBlock[] = [title, mrkdwn(lines.join('\n')), link];
+  const blocks: SlackBlock[] = [title, mrkdwn(lines.join('\n')), ...(opts.changes ? [mrkdwn(opts.changes)] : []), link];
   if (opts.imageFileId) {
     blocks.push({ type: 'image', slack_file: { id: opts.imageFileId }, alt_text: `${week} 캠페인 현황: 계획 ${t.planned}건 중 ${t.posted}건 게시` });
   }

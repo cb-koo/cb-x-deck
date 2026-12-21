@@ -46,6 +46,7 @@ function Tile({ label, value, desc, warn, bar }: { label: string; value: number;
 
 const CHIP: Record<OverviewCard['status'], { bg: string; color: string; border?: string }> = {
   late: { bg: C.warnBg, color: C.warn },
+  undated: { bg: '#fdf8e1', color: '#806300' },   // 예정일 미정 — 주황(밀림)보다 약한 노랑
   done: { bg: C.greenBg, color: C.green },
   onTrack: { bg: C.surf, color: C.s },
   unset: { bg: '#fff', color: C.s, border: `${px(1)}px dashed ${C.bs}` },

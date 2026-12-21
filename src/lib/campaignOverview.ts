@@ -39,21 +39,24 @@ export function quantityOf(tasks: CampaignTaskItem[], today: string): Quantity {
   return { planned, posted, overdue, open: planned - posted, undated, cancelled: tasks.length - live.length };
 }
 
-export type CardStatus = 'unset' | 'done' | 'late' | 'onTrack';
+export type CardStatus = 'unset' | 'done' | 'late' | 'undated' | 'onTrack';
 
-// 판정 순서: 계획 없음 → 다 게시 → 밀림 있음 → 예정대로
+// 판정 순서: 계획 없음 → 다 게시 → 밀림 있음 → 예정일 미정 있음 → 예정대로.
+// 예정일 미정은 밀림으로 세지 않지만, 미정만 남은 캠페인을 '예정대로'라 부르면 안 된다(koo 12-21)
 export function cardStatus(q: Quantity): CardStatus {
   if (q.planned === 0) return 'unset';
   if (q.open === 0) return 'done';
   if (q.overdue > 0) return 'late';
+  if (q.undated > 0) return 'undated';
   return 'onTrack';
 }
 
-export const CARD_STATUS_LABEL = (s: CardStatus, overdue: number): string => {
+export const CARD_STATUS_LABEL = (s: CardStatus, overdue: number, undated = 0): string => {
   switch (s) {
     case 'unset': return '세팅 전';
     case 'done': return '✓ 계획 완료';
     case 'late': return `예정일 지난 ${overdue}건`;
+    case 'undated': return `예정일 미정 ${undated}건`;
     case 'onTrack': return '예정대로';
   }
 };
@@ -265,7 +268,7 @@ export function buildOverview(weekly: OverviewInput[], long: OverviewInput[], we
     const quantity = quantityOf(inp.tasks, today);
     const status = cardStatus(quantity);
     return {
-      campaignId: c.id, title: dup ? c.name : (c.clientName ?? c.name), status, statusLabel: CARD_STATUS_LABEL(status, quantity.overdue),
+      campaignId: c.id, title: dup ? c.name : (c.clientName ?? c.name), status, statusLabel: CARD_STATUS_LABEL(status, quantity.overdue, quantity.undated),
       quantity, perf: perfOf(inp.tasks), chart: flowChart(inp.tasks, inp.points, week.weekStart, today),
       posted: postedRows(inp.tasks), open: openRows(inp.tasks, today),
     };

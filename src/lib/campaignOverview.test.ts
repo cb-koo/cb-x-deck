@@ -52,12 +52,18 @@ test('quantityOf: 게시된 작업은 예정일이 지났거나 없어도 밀림
   assert.deepEqual(q, { planned: 1, posted: 1, overdue: 0, open: 0, undated: 0, cancelled: 0 });
 });
 
-test('cardStatus 네 가지와 문구', () => {
+test('cardStatus 다섯 가지와 문구', () => {
   const q = (o: Partial<Quantity>) => ({ planned: 5, posted: 2, overdue: 0, open: 3, undated: 0, cancelled: 0, ...o });
   assert.equal(cardStatus(q({ planned: 0, posted: 0, open: 0 })), 'unset');
   assert.equal(cardStatus(q({ posted: 5, open: 0 })), 'done');
   assert.equal(cardStatus(q({ overdue: 2 })), 'late');
   assert.equal(cardStatus(q({})), 'onTrack');
+  // 예정일 미정: 밀림이 없고 미정 미게시가 있을 때만. 밀림이 있으면 밀림이 이긴다, 다 게시면 완료
+  assert.equal(cardStatus(q({ undated: 1 })), 'undated');
+  assert.equal(cardStatus(q({ overdue: 1, undated: 2 })), 'late');
+  assert.equal(cardStatus(q({ posted: 5, open: 0, undated: 0 })), 'done');
+  assert.equal(CARD_STATUS_LABEL('undated', 0, 3), '예정일 미정 3건');
+  assert.equal(CARD_STATUS_LABEL('onTrack', 0), '예정대로');
   assert.equal(CARD_STATUS_LABEL('late', 2), '예정일 지난 2건');
   assert.equal(CARD_STATUS_LABEL('done', 0), '✓ 계획 완료');
   assert.equal(CARD_STATUS_LABEL('unset', 0), '세팅 전');

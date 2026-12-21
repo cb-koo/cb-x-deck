@@ -7,6 +7,8 @@ import { getCampaign, getCampaignDetail, updateCampaign, deleteCampaign } from '
 import { parseCampaignPatch, checkPeriod, CAMPAIGN_NOT_FOUND_MESSAGE, CLIENT_NOT_FOUND_MESSAGE } from '@/lib/campaignInput';
 import { getClientWithProcedures } from '@/lib/clientStore';
 import { isActiveClient, INACTIVE_CLIENT_MESSAGE } from '@/lib/clientActive';
+import { withSharedMemoFileCleanup, sharedMemoPathsOfCampaign } from '@/lib/sharedMemoStore';
+import { sharedMemoFiles } from '@/lib/sharedMemoFiles';
 
 // campaign.id는 uuid — 형식 아닌 값은 "없음"이 아니라 캐스팅 오류(22P02 → 500)라 조회 전에 404로 끊는다(influencers/[id] 관례)
 const notFound = () => NextResponse.json({ error: CAMPAIGN_NOT_FOUND_MESSAGE }, { status: 404 });
@@ -61,7 +63,10 @@ async function DELETEInternal(_req: Request, ctx: { params: Promise<{ id: string
   if (gate.response) return gate.response;
   const { id } = await ctx.params;
   if (!isUuidLike(id)) return notFound();
-  const result = await deleteCampaign(getSql(), id);
+  // 공용 메모 이미지 파일(094) — 작업이 cascade로 지워지므로 경로를 먼저 모으고, 지운 뒤에 파일을 정리한다
+  const sql = getSql();
+  const result = await withSharedMemoFileCleanup(sql, () => sharedMemoPathsOfCampaign(sql, id),
+    () => deleteCampaign(sql, id, gate.member), sharedMemoFiles());
   if (!result.deleted && result.activeRequests > 0) {
     return NextResponse.json({ error: `정산 요청된 작업이 ${result.activeRequests}건 있어요 — 먼저 정산에서 취소해 주세요` }, { status: 409 });
   }

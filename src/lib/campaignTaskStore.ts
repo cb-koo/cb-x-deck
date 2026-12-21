@@ -11,6 +11,7 @@ import { rosterHandleOf, hasLiveRequest } from './taskAssignGate.ts';   // 잎 �
 import { judgeStoredAuthor, authorVerdictMessage, firstAssignMismatchMessage, type AuthorVerdict, type LiveAuthor } from './postAuthor.ts';   // 순수 모듈 — 순환 없음
 import { reservationWriteGuard } from './reservationWriteGuard.ts';
 import { reservationRecordsOf, hasReservationRecords, deleteReservationRecords, insertTaskDeletion } from './taskDeletionStore.ts';
+import { recordSharedMemoDeletion } from './sharedMemoStore.ts';   // 잎 모듈 — campaignTaskStore를 import하지 않는다(순환 없음)
 import { ProductError } from './productCommand.ts';
 import { sameVisitCreateError, duplicateLinkMessage, duplicateTrackedMessage, canUndoLinked, SAME_VISIT_DELETE_CONFIRM_MESSAGE, SAME_VISIT_CANCEL_POSTED_MESSAGE,
          SAME_VISIT_UNDO_BLOCKED_MESSAGE, SAME_VISIT_UNDO_GONE_MESSAGE, SAME_VISIT_RESTORE_ORIGINAL_FIRST_MESSAGE } from './sameVisit.ts';   // 순수 모듈
@@ -404,7 +405,10 @@ async function deleteOne(tx: postgres.Sql, id: string, opts: { actor?: { id: str
     if (!opts.withReservation) await reservationWriteGuard(tx, id, 'delete');
     await deleteReservationRecords(tx, id, records);
   }
-  await insertTaskDeletion(tx, { task, taskRow: task.row, records, actor: opts.actor ?? null });
+  // 공용 메모(094) — 메모·이미지 행은 FK cascade가 지운다. 지워지기 직전 내용을 메모 이력과 삭제 기록에 남긴다.
+  // 저장소의 이미지 파일은 트랜잭션 밖(커밋 뒤)에서 부르는 쪽이 지운다(withSharedMemoFileCleanup) — 롤백되면 파일이 남아야 해서다.
+  const sharedMemo = await recordSharedMemoDeletion(tx, id, task.campaign_id, opts.actor ?? null);
+  await insertTaskDeletion(tx, { task, taskRow: task.row, records, actor: opts.actor ?? null, sharedMemo });
   const rows = await tx`delete from campaign_task where id = ${id} returning id`;
   return rows.length > 0;
 }
@@ -792,6 +796,10 @@ export async function undoSameVisitTask(sql: postgres.Sql, campaignId: string, i
     if (!t || t.campaign_id !== campaignId) throw new ProductError('RESOURCE_NOT_FOUND', SAME_VISIT_UNDO_GONE_MESSAGE, 404);
     if (!canUndoLinked({ sameVisitOf: t.same_visit_of, cancelledAt: t.cancelled_at, postUrl: t.post_url, postedAt: t.posted_at, scheduledOn: t.scheduled_on, note: t.note, draftId: t.draft_id }))
       throw new ProductError('STATE_CHANGED', SAME_VISIT_UNDO_BLOCKED_MESSAGE, 409);
+    // 공용 메모(094)를 쓴 연결 작업도 '내용을 넣은' 작업이다 — 되돌리기로 조용히 지우지 않는다
+    const [memo] = await tx<Array<{ has: boolean }>>`select exists(select 1 from task_shared_memo where task_id = ${id} and text <> '')
+      or exists(select 1 from task_shared_memo_image where task_id = ${id}) as has`;
+    if (memo?.has) throw new ProductError('STATE_CHANGED', SAME_VISIT_UNDO_BLOCKED_MESSAGE, 409);
     await deleteTask(tx, id, { actor });
   });
 }

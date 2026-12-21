@@ -22,6 +22,7 @@ import { parseTweetLink, tweetPermalink } from './tweetLink.ts';
 import { mapMedia, mapQuoted } from './mappers.ts';
 import type { DeckMedia, DeckQuoted } from './types.ts';
 import { bulkSuggestion } from './campaignBulk.ts';
+import { recordSharedMemoDeletionForCampaign } from './sharedMemoStore.ts';
 
 export { CAMPAIGN_KINDS, CAMPAIGN_KIND_LABEL, type CampaignKind } from './campaignJudgment.ts';
 
@@ -347,13 +348,19 @@ export async function setCampaignClosed(
 // 작업은 cascade로 함께 지워지고 원고는 남는다(campaign_task.draft_id FK set null). 다른 캠페인에서 이 캠페인 작업을
 // 대상으로 삼던 작업은 '대상 미정'이 된다(target_task_id FK set null) — 몇 건인지 응답에 실어 화면이 사실대로 말하게 한다.
 // 정산 보호(정산 스펙 §4-4) — 활성 요청이 붙은 작업이 하나라도 있으면 지우지 않는다(deleted:false, activeRequests > 0).
+// 공용 메모(094) — 작업이 cascade로 지워지면 작업별 삭제 함수를 거치지 않으므로, 지우기 직전에 작업마다 메모 이력(kind='deleted')을 남긴다
+// (같은 트랜잭션 — 삭제가 롤백되면 이력도 없다). 저장소의 이미지 파일은 라우트가 커밋 뒤에 지운다(withSharedMemoFileCleanup).
 export async function deleteCampaign(
-  sql: postgres.Sql, id: string,
+  sql: postgres.Sql, id: string, actor: { id: string; name: string } | null = null,
 ): Promise<{ deleted: boolean; taskCount: number; detachedTargets: number; activeRequests: number }> {
   if (!isUuidLike(id)) return { deleted: false, taskCount: 0, detachedTargets: 0, activeRequests: 0 }; // 22P02 방지 — 라우트가 404로 처리
   const info = await countTasksForCampaignDelete(sql, id);   // 삭제 전에 세야 한다(cascade 뒤엔 0)
   if (info.activeRequests > 0) return { deleted: false, ...info };
-  const del = await sql`delete from campaign where id = ${id} returning id`;
+  const del = await sql.begin(async (tx0) => {
+    const tx = tx0 as unknown as postgres.Sql;
+    await recordSharedMemoDeletionForCampaign(tx, id, actor);
+    return tx`delete from campaign where id = ${id} returning id`;
+  });
   return del.length > 0 ? { deleted: true, ...info } : { deleted: false, taskCount: 0, detachedTargets: 0, activeRequests: 0 };
 }
 

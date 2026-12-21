@@ -85,10 +85,12 @@ export async function insertTaskDeletion(tx: postgres.Sql, input: {
   taskRow: unknown;
   records: ReservationRecords | null;
   actor: { id: string; name: string } | null;
+  sharedMemo?: object | null;   // 공용 메모(094) — 지워지기 직전의 글·이미지 목록. 비어 있었으면 없음
 }): Promise<void> {
   const withReservation = hasReservationRecords(input.records);
   const snapshot = {
     task: input.taskRow,
+    ...(input.sharedMemo ? { sharedMemo: input.sharedMemo } : {}),
     ...(withReservation ? {
       reservations: input.records!.reservations.map((r) => r.row),
       reservationChanges: input.records!.changes,
@@ -99,7 +101,7 @@ export async function insertTaskDeletion(tx: postgres.Sql, input: {
   await tx`insert into campaign_task_deletion
       (task_id, campaign_id, influencer_handle, task_type, with_reservation, snapshot, deleted_by, deleted_by_name)
     values (${input.task.id}, ${input.task.campaign_id}, ${input.task.influencer_handle}, ${input.task.type}, ${withReservation},
-            ${tx.json(snapshot as postgres.JSONValue)}, ${input.actor?.id ?? null}, ${input.actor?.name ?? ''})`;
+            ${tx.json(snapshot as unknown as postgres.JSONValue)}, ${input.actor?.id ?? null}, ${input.actor?.name ?? ''})`;
 }
 
 export async function listTaskDeletions(sql: postgres.Sql, campaignId: string): Promise<TaskDeletionRow[]> {

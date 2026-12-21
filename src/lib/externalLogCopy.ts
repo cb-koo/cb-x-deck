@@ -116,8 +116,43 @@ export function describeCorrectionPatch(body: string | null): Array<{ label: str
   return out;
 }
 
+// 공용 메모(094) — 정산이 읽고 고치는 메모. 본문(글·이미지)은 기록하지 않으므로 결과(outcome)와 detail만으로 말한다(라우트가 인코딩).
+// 이 분기가 없으면 '요청 1건을 조회했어요'나 빈 문구 ''을 보냈어요'로 보여 무엇을 했는지 알 수 없다.
+export function isSharedMemoCall(row: Pick<ExternalLogRow, 'path'>): boolean {
+  return row.path.includes('/shared-memo');
+}
+function describeSharedMemo(row: ExternalLogRow): { line: string; tone: 'ok' | 'warn' | 'bad' } {
+  const isImage = row.path.includes('/shared-memo/images');
+  switch (row.outcome) {
+    case 'ok':
+      return { line: isImage ? '공용 메모 이미지를 받아 갔어요' : '공용 메모를 읽었어요', tone: 'ok' };
+    case 'applied':
+      if (row.detail === 'unchanged') return { line: '공용 메모 글을 다시 보냈어요 — 같은 내용이라 그대로 뒀어요', tone: 'ok' };
+      if (row.detail === 'image-added') return { line: '공용 메모에 이미지를 올렸어요', tone: 'ok' };
+      if (row.detail === 'image-deleted') return { line: '공용 메모 이미지를 지웠어요', tone: 'ok' };
+      return { line: '공용 메모 글을 고쳤어요', tone: 'ok' };
+    case 'conflict':
+      if (row.detail === 'image-limit') return { line: '공용 메모 이미지가 이미 5장이라 올리지 못하게 했어요', tone: 'warn' };
+      return { line: '그 사이 다른 곳에서 고친 공용 메모라 저장을 거절했어요 — 정산 화면에 최신 내용을 다시 보여 줘요', tone: 'warn' };
+    case 'bad-request':
+      if (row.detail === 'image-too-large') return { line: '2MB를 넘는 이미지라 올리지 못하게 했어요', tone: 'warn' };
+      if (row.detail) return { line: `공용 메모 요청의 '${row.detail}' 값이 맞지 않아 거절했어요`, tone: 'warn' };
+      return { line: '공용 메모 요청의 형식이 맞지 않아 거절했어요', tone: 'warn' };
+    case 'not-found':
+      if (row.detail === 'task-deleted') return { line: '작업이 지워진 요청이라 공용 메모가 없다고 답했어요', tone: 'warn' };
+      if (row.detail === 'image-not-found') return { line: '없는 공용 메모 이미지를 찾았어요 — 이미 지워졌을 수 있어요', tone: 'warn' };
+      if (row.detail === 'storage-miss') return { line: '공용 메모 이미지 파일을 저장소에서 찾지 못했어요 — 확인이 필요해요', tone: 'bad' };
+      return { line: '찾을 수 없는 요청이라 공용 메모를 열지 못했어요 — 연습용(스테이징) 요청 번호를 보냈을 수 있어요', tone: 'warn' };
+    case 'unauthorized':
+      return { line: 'API 키가 맞지 않아 거부했어요 — 정산팀에 운영 키를 다시 확인해 달라고 알려 주세요', tone: 'bad' };
+    default:
+      return { line: '공용 메모를 처리하는 중 오류가 났어요', tone: 'bad' };
+  }
+}
+
 export function describeExternalCall(row: ExternalLogRow): { line: string; tone: 'ok' | 'warn' | 'bad' } {
   if (isPaymentInfoCorrection(row)) return describeCorrection(row);
+  if (isSharedMemoCall(row)) return describeSharedMemo(row);
   switch (row.outcome) {
     case 'applied': {
       const label = statusLabel(row.sentStatus);

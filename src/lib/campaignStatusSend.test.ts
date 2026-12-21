@@ -143,8 +143,9 @@ test('현황: 변경 내역은 직전 현황 회차부터 지금까지, 이번 �
   // 11/12(목) 10:30 회차 → 직전 = 11/11(수) 10:30 = 01:30Z
   assert.deepEqual(calls, [{ ids: ['c'], from: '2026-11-11T01:30:00.000Z', to: '2026-11-12T01:30:00.000Z' }]);
   const t = textOf(posted[0].msg.blocks);
-  assert.match(t, /📝 직전 알림\(11\/11 \(수\) 10:30\) 이후 계획 \+1건/);
-  assert.match(t, /11\/11 moeka aramaki: 가 \+1/);
+  // withCard 계획 0건 → 직전 알림 때는 0 − 1 → 0으로 막힘
+  assert.match(t, /📝 계획 변경: 직전 알림\(수 10:30\) 때 0건 → 지금 0건/);
+  assert.match(t, /• 추가 1건: 모에카 \(가 1\)/);
 });
 
 test('현황: 변경 내역이 실패해도 본 알림은 보낸다', async () => {
@@ -158,7 +159,7 @@ test('현황: 변경 내역이 실패해도 본 알림은 보낸다', async () =
 test('현황: 변경이 없으면 "변경 없음" 한 줄', async () => {
   const { d, posted } = deps();
   await sendCampaignStatus('C0CGWSFBDPV', d);
-  assert.match(textOf(posted[0].msg.blocks), /이후 계획 변경 없음/);
+  assert.match(textOf(posted[0].msg.blocks), /📝 계획 변경 없음: 직전 알림\(수 10:30\) 때와 같은 0건/);
 });
 
 test('recapWeekStart: 월 09:00(한국)에 보내면 지난주 월요일', () => {
@@ -189,7 +190,7 @@ test('결산: 공휴일 월요일은 건너뛴다', async () => {
   assert.equal(posted.length, 0);
 });
 
-test('결산: 변경 내역 머리 줄은 첫 알림 때 계획 → 결산, 줄은 사람별', async () => {
+test('결산: 변경 내역 머리 줄은 첫 알림 때 계획 → 결산, 추가는 사람별, 취소는 캠페인별', async () => {
   const { d, posted } = deps({
     at: '2026-11-16T00:00:00Z',
     loadChanges: async () => [
@@ -201,7 +202,7 @@ test('결산: 변경 내역 머리 줄은 첫 알림 때 계획 → 결산, 줄�
   await sendCampaignRecap('C0CGWSFBDPV', d);
   const t = textOf(posted[0].msg.blocks);
   // withCard의 계획은 0건 → 첫 알림 때 = 0 − 2 + 1 → 음수는 0
-  assert.match(t, /📝 첫 알림\(11\/9 \(월\) 18:00\) 때 계획 0건 → 결산 0건 \(\+2건, −1건\)/);
-  assert.match(t, /• moeka aramaki \(11\/10~11\/12\): 가 \+2/);
-  assert.match(t, /• 진행 안 됨 \(11\/13\): 가 −1/);
+  assert.match(t, /📝 계획 변경: 첫 알림\(월 18:00\) 때 0건 → 결산 0건/);
+  assert.match(t, /• 추가 2건: 모에카 \(가 2\)/);
+  assert.match(t, /• 취소 1건: 가 1/);
 });

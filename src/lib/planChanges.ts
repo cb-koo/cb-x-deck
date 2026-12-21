@@ -1,10 +1,11 @@
 // 캠페인 현황 슬랙의 '계획 변경 내역'(koo 12-21) — 순수 함수. 알림마다 계획 건수가 늘어 진행률이 들쭉날쭉해 보이는 이유를
-// "누가, 언제, 어느 캠페인에 무엇을 했는지"로 짧게 보여준다. 재료(PlanEvent)는 planChangesStore가 DB에서 읽는다.
+// "직전 알림 때 N건 → 지금 M건"과 추가(사람별, 캠페인별)·삭제(사람별)·취소(캠페인별)로 짧게 보여준다(koo 12-21 2차 문구).
+// 재료(PlanEvent)는 planChangesStore가 DB에서 읽는다.
 //
 // 지금 DB에 남는 것만 쓴다(마이그레이션 없음):
 //  - 추가: campaign_task.created_at·created_by(사람·시각 모두)
 //  - 삭제: campaign_task_deletion.deleted_at·deleted_by_name(사람·시각 모두)
-//  - 진행 안 됨(취소): campaign_task.cancelled_at — 날짜만 있고 누가 했는지는 남지 않는다
+//  - 취소(화면의 [진행 안 됨]): campaign_task.cancelled_at — 날짜만 있고 누가 했는지는 남지 않아 캠페인별로만 보여준다
 //  - 예정일 변경: 기록이 없어 아직 못 보여준다
 import { holidayOn } from './koreanHolidays.ts';
 import { kstDate, kstDateTime } from './datetime.ts';
@@ -57,94 +58,82 @@ export function firstStatusSlotOfWeek(weekStart: string): Date {
   return new Date(`${weekStart}T00:00:00+09:00`);
 }
 
-// '12/19 (금) 10:30'
+// '목 10:30' — 직전 알림은 늘 일주일 안이라 요일과 시각이면 충분하다(koo 12-21)
 export function slotLabel(at: Date): string {
   const kst = kstDateTime(at.toISOString());
-  const [md, dow] = formatDateKo(kst.slice(0, 10)).split(' ');
-  return `${md} (${dow}) ${kst.slice(11, 16)}`;
+  const dow = formatDateKo(kst.slice(0, 10)).split(' ')[1];
+  return `${dow} ${kst.slice(11, 16)}`;
+}
+
+// ── 표시 이름 ───────────────────────────────────────────────────────
+// member.name이 한글이면 그대로, 아니면 아래 표의 한국어 표시 이름, 표에도 없으면 첫 단어.
+// 새 팀원이 영문 이름으로 들어오면 여기에 한 줄 더한다.
+const DISPLAY_NAME: Record<string, string> = { 'moeka aramaki': '모에카' };
+export function displayName(name: string | null): string {
+  const n = (name ?? '').trim();
+  if (!n) return '알 수 없음';
+  if (/[가-힣]/.test(n)) return n;
+  return DISPLAY_NAME[n.toLowerCase()] ?? n.split(/\s+/)[0];
 }
 
 // ── 요약 ─────────────────────────────────────────────────────────────
-export const CHANGE_LINES_MAX = 4;       // 줄 수 상한(넘치면 '외 N건')
-const CAMPS_PER_LINE = 4;                // 한 줄에 캠페인 4곳까지(넘치면 '외 N곳')
-const CANCEL_WHO = '진행 안 됨';          // 취소는 사람 기록이 없어 행동 이름으로 묶는다
+const CAMPS_PER_PERSON = 3;   // 사람 한 명 괄호 안 캠페인 상한(넘치면 '외 N곳')
+const CAMPS_CANCEL = 5;       // 취소 줄 캠페인 상한
+const PEOPLE_MAX = 3;         // 한 줄 사람 상한(넘치면 '외 N명')
 
 export interface PlanChangeSummary {
-  added: number; removed: number;        // removed = 삭제 + 진행 안 됨
-  deleted: number; cancelled: number;
-  lines: string[];                       // '12/16 moeka aramaki: 미모드림 +5, 서울SY피부과 +2'
-  moreCount: number;                     // 줄에 못 담은 작업 수
+  added: number; deleted: number; cancelled: number;
+  removed: number;           // 삭제 + 취소
+  lines: string[];           // '추가 11건: 박구건 6 (백수약국 5, 서울SY피부과 1) · 모에카 5 (더스퀘어치과 5)' — 0건인 줄은 없다
 }
 
-const signed = (plus: number, minus: number) =>
-  [plus > 0 ? `+${plus}` : null, minus > 0 ? `−${minus}` : null].filter(Boolean).join(' ');
+type Count = [string, number];
+const tally = (keys: string[]): Count[] => {
+  const m = new Map<string, number>();
+  for (const k of keys) m.set(k, (m.get(k) ?? 0) + 1);
+  // 많은 순, 같으면 이름순
+  return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ko'));
+};
+const capList = (xs: Count[], max: number): string => {
+  const shown = xs.slice(0, max).map(([k, n]) => `${k} ${n}`);
+  if (xs.length > max) shown.push(`외 ${xs.length - max}곳`);
+  return shown.join(', ');
+};
 
-// by='day'(현황): 같은 날(한국) + 같은 사람으로 한 줄 — '12/16 moeka aramaki: 미모드림 +5, 서울SY피부과 +2'
-// by='person'(결산): 한 주를 사람별로 한 줄, 날짜는 범위로 — 'moeka aramaki (12/15~12/19): 더스퀘어치과 +5 −1, ...'
-// 그 안에서 캠페인별 +/−. 줄은 시간순(그 줄의 첫 변경), 캠페인은 많이 바뀐 순(동점은 이름순).
-export function summarizePlanChanges(
-  events: PlanEvent[], titleOf: (campaignId: string) => string, opts: { by?: 'day' | 'person' } = {},
-): PlanChangeSummary {
-  const by = opts.by ?? 'day';
-  const sorted = [...events].sort((a, b) => a.at.localeCompare(b.at));
-  type Group = { firstDay: string; lastDay: string; who: string; first: string; camps: Map<string, { plus: number; minus: number }> };
-  const groups = new Map<string, Group>();
-  for (const e of sorted) {
-    const day = kstDate(e.at);
-    const who = e.kind === 'cancel' ? CANCEL_WHO : (e.who?.trim() || '알 수 없음');
-    const key = by === 'day' ? `${day}\u0000${who}` : who;
-    let g = groups.get(key);
-    if (!g) { g = { firstDay: day, lastDay: day, who, first: e.at, camps: new Map() }; groups.set(key, g); }
-    g.lastDay = day;   // 시간순으로 돌므로 마지막 값이 가장 늦은 날
-    const title = titleOf(e.campaignId);
-    const c = g.camps.get(title) ?? { plus: 0, minus: 0 };
-    if (e.kind === 'add') c.plus++; else c.minus++;
-    g.camps.set(title, c);
+// 사람별 묶음: '박구건 6 (백수약국 5, 서울SY피부과 1) · 모에카 5 (더스퀘어치과 5)'. 한 사람뿐이면 사람 뒤 숫자는 줄 머리와 같아 뺀다
+function byPerson(events: PlanEvent[], titleOf: (id: string) => string): string {
+  const people = tally(events.map((e) => displayName(e.who)));
+  const parts = people.slice(0, PEOPLE_MAX).map(([who, n]) => {
+    const camps = tally(events.filter((e) => displayName(e.who) === who).map((e) => titleOf(e.campaignId)));
+    return `${who}${people.length > 1 ? ` ${n}` : ''} (${capList(camps, CAMPS_PER_PERSON)})`;
+  });
+  if (people.length > PEOPLE_MAX) {
+    const rest = people.slice(PEOPLE_MAX);
+    parts.push(`외 ${rest.length}명 ${rest.reduce((s, [, n]) => s + n, 0)}`);
   }
-
-  const md = (ymd: string) => formatDateKo(ymd).split(' ')[0];
-  const ordered = [...groups.values()].sort((a, b) => a.first.localeCompare(b.first));
-  const render = (g: Group): { line: string; count: number } => {
-    const camps = [...g.camps.entries()].sort((a, b) =>
-      (b[1].plus + b[1].minus) - (a[1].plus + a[1].minus) || a[0].localeCompare(b[0], 'ko'));
-    const shown = camps.slice(0, CAMPS_PER_LINE).map(([t, c]) => `${t} ${signed(c.plus, c.minus)}`);
-    const rest = camps.slice(CAMPS_PER_LINE);
-    if (rest.length) {
-      const p = rest.reduce((s, [, c]) => s + c.plus, 0), m = rest.reduce((s, [, c]) => s + c.minus, 0);
-      shown.push(`외 ${rest.length}곳 ${signed(p, m)}`);
-    }
-    const count = camps.reduce((s, [, c]) => s + c.plus + c.minus, 0);
-    const head = by === 'day'
-      ? `${md(g.firstDay)} ${g.who}`
-      : `${g.who} (${g.firstDay === g.lastDay ? md(g.firstDay) : `${md(g.firstDay)}~${md(g.lastDay)}`})`;
-    return { line: `${head}: ${shown.join(', ')}`, count };
-  };
-  const rendered = ordered.map(render);
-  // 줄이 상한을 넘으면 마지막 한 줄을 '외 N건'에 내준다 — 전체가 상한+1줄을 넘지 않게
-  const fits = rendered.length <= CHANGE_LINES_MAX + 1;
-  const visible = fits ? rendered : rendered.slice(0, CHANGE_LINES_MAX);
-  const hidden = fits ? [] : rendered.slice(CHANGE_LINES_MAX);
-
-  const added = events.filter((e) => e.kind === 'add').length;
-  const deleted = events.filter((e) => e.kind === 'delete').length;
-  const cancelled = events.filter((e) => e.kind === 'cancel').length;
-  return {
-    added, deleted, cancelled, removed: deleted + cancelled,
-    lines: visible.map((r) => r.line),
-    moreCount: hidden.reduce((s, r) => s + r.count, 0),
-  };
+  return parts.join(' · ');
 }
 
-// 머리 한 줄의 숫자 부분 — '+7건', '+7건, −2건', '변경 없음'
-export function changeCountText(s: PlanChangeSummary): string {
-  if (s.added === 0 && s.removed === 0) return '변경 없음';
-  return [s.added ? `+${s.added}건` : null, s.removed ? `−${s.removed}건` : null].filter(Boolean).join(', ');
+export function summarizePlanChanges(events: PlanEvent[], titleOf: (campaignId: string) => string): PlanChangeSummary {
+  const adds = events.filter((e) => e.kind === 'add');
+  const dels = events.filter((e) => e.kind === 'delete');
+  const cancels = events.filter((e) => e.kind === 'cancel');
+  const lines: string[] = [];
+  if (adds.length) lines.push(`추가 ${adds.length}건: ${byPerson(adds, titleOf)}`);
+  if (dels.length) lines.push(`삭제 ${dels.length}건: ${byPerson(dels, titleOf)}`);
+  // 취소는 누가 했는지 기록이 없어 캠페인별로만
+  if (cancels.length) lines.push(`취소 ${cancels.length}건: ${capList(tally(cancels.map((e) => titleOf(e.campaignId))), CAMPS_CANCEL)}`);
+  return { added: adds.length, deleted: dels.length, cancelled: cancels.length, removed: dels.length + cancels.length, lines };
 }
 
-// 슬랙 mrkdwn 본문 — 머리 줄 + 사람·날짜별 줄 + '외 N건'
-export function planChangeText(head: string, s: PlanChangeSummary): string {
-  const lines = [`📝 ${head}`];
-  for (const l of s.lines) lines.push(`• ${l}`);
-  if (s.moreCount > 0) lines.push(`• 외 ${s.moreCount}건`);
-  return lines.join('\n');
+// 기준점 계획 = 지금 − 추가 + 빠짐. 되살린 작업은 기록이 없어 실제와 조금 다를 수 있다 — 음수만은 막는다
+export const plannedBefore = (now: number, s: PlanChangeSummary) => Math.max(0, now - s.added + s.removed);
+
+// 슬랙 mrkdwn 본문.
+// 바뀜: '📝 계획 변경: 직전 알림(목 10:30) 때 55건 → 지금 66건' + 줄들
+// 그대로: '📝 계획 변경 없음: 직전 알림(목 10:30) 때와 같은 66건'
+// since = '직전 알림(목 10:30)', nowLabel = '지금' | '결산'
+export function planChangeText(since: string, nowLabel: string, planned: number, s: PlanChangeSummary): string {
+  if (!s.lines.length) return `📝 계획 변경 없음: ${since} 때와 같은 ${planned}건`;
+  return [`📝 계획 변경: ${since} 때 ${plannedBefore(planned, s)}건 → ${nowLabel} ${planned}건`, ...s.lines.map((l) => `• ${l}`)].join('\n');
 }

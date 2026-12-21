@@ -5,7 +5,7 @@ import { buildRecapMessage } from './campaignRecapSlack.ts';
 import { holidayOn } from './koreanHolidays.ts';
 import { kstDate } from './datetime.ts';
 import { addDays, weekStartOf } from './campaignJudgment.ts';
-import { changeCountText, firstStatusSlotOfWeek, planChangeText, previousStatusSlot, slotLabel, summarizePlanChanges, type PlanEvent } from './planChanges.ts';
+import { firstStatusSlotOfWeek, planChangeText, previousStatusSlot, slotLabel, summarizePlanChanges, type PlanEvent } from './planChanges.ts';
 import { SlackApiError } from './slackUpload.ts';
 
 // 보낼 수 있는 채널 — 운영 채널(#f-x-채널-통합관리)과 테스트 채널(#test-channel). 그 밖은 거부해 잘못 나가는 일을 막는다
@@ -86,7 +86,7 @@ export async function sendCampaignStatus(channel: string, deps: SendDeps): Promi
     changes: async (o, at) => {
       const from = previousStatusSlot(at);
       const s = summarizePlanChanges(await deps.loadChanges(o.cards.map((c) => c.campaignId), from, at), titleMap(o));
-      return planChangeText(`직전 알림(${slotLabel(from)}) 이후 계획 ${changeCountText(s)}`, s);
+      return planChangeText(`직전 알림(${slotLabel(from)})`, '지금', o.tiles.planned, s);
     },
     build: (o, at, imageFileId, changes) => buildStatusMessage(o, at, { pageUrl: STATUS_PAGE_URL, imageFileId, changes }),
   });
@@ -98,20 +98,14 @@ export function recapWeekStart(at: Date): string {
 }
 
 // 전주 결산(월 09:00): 지난주 주차 캠페인의 최종 결과.
-// 변경 내역 = 그 주 첫 현황 알림(보통 월 18:00) 이후 결산 시점까지 — 팀이 처음 본 계획에서 얼마나 바뀌었는지. 사람별로 묶는다
+// 변경 내역 = 그 주 첫 현황 알림(보통 월 18:00) 이후 결산 시점까지 — 팀이 처음 본 계획에서 얼마나 바뀌었는지
 export async function sendCampaignRecap(channel: string, deps: SendDeps): Promise<SendResult> {
   return sendWith(channel, deps, 'recap', {
     weekParam: recapWeekStart,
     changes: async (o, at) => {
       const from = firstStatusSlotOfWeek(o.week.weekStart);
-      const s = summarizePlanChanges(await deps.loadChanges(o.cards.map((c) => c.campaignId), from, at), titleMap(o), { by: 'person' });
-      const final = o.tiles.planned;
-      // 기준점 계획 = 결산 − 추가 + 빠짐. 되살린 작업은 기록이 없어 실제와 조금 다를 수 있다 — 음수만은 막는다
-      const start = Math.max(0, final - s.added + s.removed);
-      const head = s.added === 0 && s.removed === 0
-        ? `첫 알림(${slotLabel(from)}) 뒤 계획 변경 없음 (${final}건 그대로)`
-        : `첫 알림(${slotLabel(from)}) 때 계획 ${start}건 → 결산 ${final}건 (${changeCountText(s)})`;
-      return planChangeText(head, s);
+      const s = summarizePlanChanges(await deps.loadChanges(o.cards.map((c) => c.campaignId), from, at), titleMap(o));
+      return planChangeText(`첫 알림(${slotLabel(from)})`, '결산', o.tiles.planned, s);
     },
     build: (o, at, imageFileId, changes) => buildRecapMessage(o, at, { pageUrl: `${STATUS_PAGE_URL}?week=${o.week.weekStart}`, imageFileId, changes }),
   });

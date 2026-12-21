@@ -27,6 +27,7 @@ import type { useCampaignTaskActions } from '../useCampaignTaskActions';
 import { DraftMode, type DraftTab } from './draft/DraftMode';
 import { PanelSection, SectionBadge, type SectionDisclosure } from './panel/PanelSection';
 import { GuideMessageSection } from './panel/GuideMessageSection';
+import { SharedMemoSection } from './panel/SharedMemoSection';
 import { taskSectionOpen, visitPhaseFromRow, type TaskSectionKey, type TaskSectionPrefs } from '@/lib/taskSectionView';
 import { ENDED_PHASES, type VisitPhase } from '@/lib/reservationPolicy';
 import { TimeField } from './panel/TimeField';
@@ -267,7 +268,10 @@ export function TaskPanel({
   const [noteBuf, setNoteBuf] = useState(task?.note ?? '');
   // 예약 영역(ReservationSection)에서 작성 중인 입력 — 닫기·다른 작업·원고 화면으로 넘어갈 때 한 번 묻는다.
   const [reservationDirty, setReservationDirty] = useState(false);
-  const reservationDirtyMsg = reservationDirty ? '작성 중인 예약 정보가 사라져요.' : null;
+  // 공용 메모(094) — [저장]으로만 저장하는 칸이라, 저장하지 않은 글이 있으면 같은 자리에서 함께 묻는다(예약 입력과 한 문장으로 잇는다)
+  const [sharedMemoDirty, setSharedMemoDirty] = useState(false);
+  const pendingInputMsg = [reservationDirty ? '작성 중인 예약 정보가 사라져요.' : null, sharedMemoDirty ? '저장하지 않은 공용 메모가 사라져요.' : null]
+    .filter(Boolean).join(' ') || null;
   const [noCostBusy, setNoCostBusy] = useState(false), [noCostError, setNoCostError] = useState('');
   const productFeatures = useProductFeatures();   // 비용 없음 체크는 새 기능이 켜진 뒤에만(설정 적용 전엔 저장할 칸이 없다)
   // ── 접히는 상자(목업 x-extension) — 방문협찬 + 예약 기능이 켜진 뒤에만. 일정 상자는 늘 펼치고, 예약 변경 내역부터 게시까지가 접힌다.
@@ -345,18 +349,18 @@ export function TaskPanel({
   // 원고를 고른 채 닫으면 문구가 갈린다(Task 3 §4, 사실만 말한다) — 입력칸이 채워졌으면 "사라져요", 원고가
   // 있으면 "'있는 원고 고르기'에 남아요"(잃지 않는다), 둘 다면 두 문장을 이어 잃는 것과 안 잃는 것을 함께 말한다.
   const requestClose = useCallback(() => {
-    if (reservationDirtyMsg && !window.confirm(`${reservationDirtyMsg} 닫을까요?`)) return;
+    if (pendingInputMsg && !window.confirm(`${pendingInputMsg} 닫을까요?`)) return;
     const dirtyMsg = newDirtyParts();
     if (dirtyMsg && !window.confirm(`${dirtyMsg} 닫을까요?`)) return;
     if (closeConfirm !== null && !window.confirm(closeConfirm)) return;
     onClose();
-  }, [newDirtyParts, closeConfirm, onClose, reservationDirtyMsg]);
+  }, [newDirtyParts, closeConfirm, onClose, pendingInputMsg]);
   // FlowDetail이 표의 다른 행을 클릭했을 때 같은 확인을 거치려면 지금 dirty 여부를 알아야 한다(I1-3) —
   // 이 컴포넌트 밖에서 못 보는 로컬 상태라 바뀔 때마다 콜백으로 올려 보낸다.
-  useEffect(() => { onDirtyChange?.(reservationDirtyMsg ?? newDirtyParts()); }, [newDirtyParts, onDirtyChange, reservationDirtyMsg]);
+  useEffect(() => { onDirtyChange?.(pendingInputMsg ?? newDirtyParts()); }, [newDirtyParts, onDirtyChange, pendingInputMsg]);
   // 기존 작업의 원고 화면 입구 — 예약 입력 중이면 먼저 묻는다(원고 화면으로 바뀌면 예약 영역이 내려가 입력이 사라진다).
   const enterDraftMode = (tab?: DraftTab) => {
-    if (reservationDirtyMsg && !window.confirm(`${reservationDirtyMsg} 원고 화면을 열까요?`)) return;
+    if (pendingInputMsg && !window.confirm(`${pendingInputMsg} 원고 화면을 열까요?`)) return;
     if (tab) setDraftTab(tab);
     setDraftMode('draft');
   };
@@ -594,7 +598,7 @@ export function TaskPanel({
       case 'scheduled': return type === 'other' ? '예정일' : '게시 예정일';
       case 'dates': return '일정';
       case 'message': return '안내 메시지';
-      case 'note': return '메모';
+      case 'note': return '작업 메모(내부)';   // 정산팀과 함께 쓰는 공용 메모(094)와 이름을 나눈다 — 이 칸은 우리만 본다
     }
   }
 
@@ -1134,6 +1138,11 @@ export function TaskPanel({
                                      onAdd={() => onAddSameVisit(task)} onOpen={(id) => onOpenTask?.(id)} />
                 )}
                 {field === 'dates' && task.type === 'visit' && task.sameVisitOf && <SameVisitAgreementLine original={sameVisit.original} />}
+                {/* 공용 메모(정산팀과 함께, 094) — 작업 메모(내부) 바로 아래. 새 작업 폼엔 없다(작업이 생긴 뒤에 쓴다). 따로 불러온다 */}
+                {field === 'note' && (
+                  <SharedMemoSection key={`sm:${task.id}`} campaignId={campaign.id} taskId={task.id} assigned={!!task.influencerHandle}
+                                     linkedVisit={!!task.sameVisitOf} onDirtyChange={setSharedMemoDirty} />
+                )}
                 {field === 'dates' && task.type === 'visit' && !task.sameVisitOf && (
                   // 상자(PanelSection)는 AgreementField가 그린다 — 상자 전체가 파일을 끌어다 놓는 자리라서
                   <AgreementField taskId={task.id} influencerHandle={task.influencerHandle} value={task.agreement} disabled={!!task.cancelledAt}

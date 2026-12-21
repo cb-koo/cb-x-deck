@@ -17,6 +17,7 @@ import type { CheckPostedResult } from './checkPosted.ts';
 import type { CancelReason } from './campaignTaskInput.ts';
 import type { TaskAgreementInput } from './taskAgreementGuard.ts';
 import type { GuideMessageKo } from './guideMessage.ts';
+import type { ScreenSharedMemo, ScreenSharedMemoImage } from './sharedMemo.ts';
 
 // body — 실패 응답 본문(문구 외의 값, 예: 같은 링크 중복의 taskId·campaignId). 화면이 [열기] 같은 다음 행동을 붙일 때만 쓴다
 export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: string; status: number; body?: unknown };
@@ -125,6 +126,20 @@ export async function deleteTaskApi(campaignId: string, taskId: string, withRese
     return { ok: false, error: '네트워크 오류가 났어요 — 연결을 확인하고 다시 시도해 주세요', status: 0 };
   }
 }
+// 공용 메모(정산팀과 함께, 094) — 작업 패널이 따로 불러온다(작업 목록 데이터에 싣지 않는다). 저장은 버튼으로만.
+// 409 memo-version-conflict면 실패 본문(body)의 memo가 최신 메모다 — 화면은 그것을 보여 주고 내 글은 따로 남긴다.
+const sharedMemoBase = (campaignId: string, taskId: string) => `/api/campaigns/${campaignId}/tasks/${taskId}/shared-memo`;
+export const fetchSharedMemoApi = (campaignId: string, taskId: string) =>
+  call<{ memo: ScreenSharedMemo }>(sharedMemoBase(campaignId, taskId));
+export const saveSharedMemoApi = (campaignId: string, taskId: string, body: { baseMemoVersion: number; text: string }) =>
+  call<{ memo: ScreenSharedMemo; result: 'saved' | 'unchanged' }>(sharedMemoBase(campaignId, taskId), json('PUT', body));
+export function uploadSharedMemoImageApi(campaignId: string, taskId: string, file: File) {
+  const form = new FormData();
+  form.append('file', file);
+  return call<{ image: ScreenSharedMemoImage; memo: ScreenSharedMemo }>(`${sharedMemoBase(campaignId, taskId)}/images`, { method: 'POST', body: form });
+}
+export const deleteSharedMemoImageApi = (campaignId: string, taskId: string, imageId: string) =>
+  call<{ memo: ScreenSharedMemo }>(`${sharedMemoBase(campaignId, taskId)}/images/${imageId}`, { method: 'DELETE' });
 export const fetchTaskDeletionsApi = (campaignId: string) =>
   call<{ items: TaskDeletionRow[] }>(`/api/campaigns/${campaignId}/task-deletions`);
 export const fetchTaskChangesApi = (campaignId: string, taskId: string) =>

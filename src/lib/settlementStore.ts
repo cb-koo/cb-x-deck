@@ -63,6 +63,7 @@ export type CandRow = {
   campaign_id: string; campaign_name: string; kind: CampaignKind | null; client_id: string | null; client_name: string | null;
   influencer_id: string | null; payment_methods: unknown; proof: unknown; payment_method_id: string | null;
   other_kind: string; done_note: string;   // 기타 협찬(088)만 — 품목·목적 문구와 링크 없는 완료의 요청 메모
+  task_note: string | null;   // 작업 메모 — 정산 화면 표시에만(koo 12-21). 요청 스냅샷·정산팀 내보내기에는 넣지 않는다
   has_agreement: boolean;   // 협찬 동의서 유무만(063) — 파일 정보는 읽지 않는다(정산 쪽으로 가지 않는다, koo 결정 5)
   campaign_starts_on: string; campaign_ends_on: string;   // 요청 스냅샷용 캠페인 기간(054)
   unseen_on: string | null;   // 본 게시물이 X에서 안 보이기 시작한 날(서울) — 경고 판정에만(2026-10-12)
@@ -76,7 +77,7 @@ const CANDIDATE_BASE = (sql: postgres.Sql) => sql`
   select t.id, t.type, t.influencer_handle, t.cost, t.post_url, t.target_tweet_url, tg.post_url as target_post_url,
          to_char(t.posted_at, 'YYYY-MM-DD') as posted_at, to_char(t.removed_at, 'YYYY-MM-DD') as removed_at, t.removed_reason,
          coalesce(d.title, d.ko_title) as draft_label, t.proof, t.payment_method_id, (t.agreement is not null) as has_agreement,
-         t.other_kind, t.done_note,
+         t.other_kind, t.done_note, t.note as task_note,
          c.id as campaign_id, c.name as campaign_name, c.kind, c.client_id, c.client_name,
          to_char(c.starts_on, 'YYYY-MM-DD') as campaign_starts_on, to_char(c.ends_on, 'YYYY-MM-DD') as campaign_ends_on,
          i.id as influencer_id, i.payment_methods,
@@ -164,6 +165,8 @@ export interface PaymentRequestRow {
   // 지금 작업 상태(스냅샷 아님) — 보낸 뒤 글이 내려가거나 안 보이면 요청 내역이 알린다
   taskRemovedAt: string | null; taskRemovedReason: string; taskUnseenOn: string | null;
   sentRemovedOn: string | null; sentUnseenOn: string | null;   // 보낼 때 이미 있던 내림·안 보임(사람이 보고 보낸 것) — 이것과 다를 때만 알린다
+  // 지금 작업 메모(스냅샷 아님, koo 12-21) — 우리 정산 화면에만. toExternalItem은 칸을 골라 만들어 정산팀에 안 나간다
+  taskNote: string;
 }
 export interface PaymentMethodCorrectionMark { correctionId: string; at: string; byId: string; byName: string; reason: string }
 export interface CreateItemInput {
@@ -195,6 +198,7 @@ type RRow = {
   created_via: 'manual' | 'auto'; removal_ack_at: Date | null; removal_ack_by_name: string | null;
   task_removed_at: string | null; task_removed_reason: string | null; task_unseen_on: string | null;
   sent_removed_on: string | null; sent_unseen_on: string | null;
+  task_note: string | null;
 };
 const R_SELECT = (sql: postgres.Sql) => sql`
   select id, task_id, campaign_id, campaign_name, client_id, client_name, influencer_handle, task_type, category, category_default,
@@ -215,7 +219,8 @@ const R_SELECT = (sql: postgres.Sql) => sql`
          (select to_char(t.removed_at, 'YYYY-MM-DD') from campaign_task t where t.id = payment_request.task_id) as task_removed_at,
          (select t.removed_reason from campaign_task t where t.id = payment_request.task_id) as task_removed_reason,
          (select to_char(min(tp.unavailable_at) at time zone 'Asia/Seoul', 'YYYY-MM-DD') from campaign_task t join tracked_post tp on tp.task_id = t.id
-           where t.id = payment_request.task_id and t.post_url ~ ('/status/' || tp.tweet_id || '([/?#]|$)') and tp.missing_since is not null) as task_unseen_on
+           where t.id = payment_request.task_id and t.post_url ~ ('/status/' || tp.tweet_id || '([/?#]|$)') and tp.missing_since is not null) as task_unseen_on,
+         (select t.note from campaign_task t where t.id = payment_request.task_id) as task_note
     from payment_request`;
 const iso = (d: Date | null) => (d ? new Date(d).toISOString() : null);
 // jsonb { correction_id, at, by_id, by_name, reason } → 화면 모양. 모양이 어긋난 값은 "없음"으로 읽는다(표식일 뿐, 이력 원본은 payment_request_payment_correction).
@@ -250,6 +255,7 @@ const toRequest = (r: RRow): PaymentRequestRow => ({
   createdVia: r.created_via, removalAckAt: iso(r.removal_ack_at), removalAckByName: r.removal_ack_by_name,
   taskRemovedAt: r.task_removed_at, taskRemovedReason: r.task_removed_reason ?? '', taskUnseenOn: r.task_unseen_on,
   sentRemovedOn: r.sent_removed_on, sentUnseenOn: r.sent_unseen_on,
+  taskNote: (r.task_note ?? '').trim(),
 });
 
 // 요청 한 건 insert + 인플 활동 기록 — 사람이 고른 일괄 생성(createRequests)과 자동 전송(sendTask)이 같은 길을 지난다.

@@ -37,7 +37,7 @@ const row: PaymentRequestRow = {
   paidRateKrwPerUnit: null, paidRateDate: null, paidRateSource: null,
   campaignStartsOn: '2026-08-31', campaignEndsOn: '2026-09-06', postedOn: '2026-08-27', paymentMethodCorrection: null,
   taskCost: { amount: 30000, currency: 'KRW' }, diffAckKind: null, diffAckReason: null, diffAckTaskCost: null, diffAckBeforeCost: null,
-  createdVia: 'auto', removalAckAt: null, removalAckByName: null, taskRemovedAt: null, taskRemovedReason: '', taskUnseenOn: null, sentRemovedOn: null, sentUnseenOn: null,
+  createdVia: 'auto', removalAckAt: null, removalAckByName: null, taskRemovedAt: null, taskRemovedReason: '', taskUnseenOn: null, sentRemovedOn: null, sentUnseenOn: null, taskNote: '내부 메모 — 밖으로 나가면 안 됨',
 };
 test('toExternalItem — 금액 분리·snake_case·되비침 null', () => {
   const e: ExportRow = { row, updatedAtUs: '1', requester: { email: 'a@b.c', slackId: null }, proof: null, influencerDisplayName: null };
@@ -57,6 +57,14 @@ test('toExternalItem — 금액 분리·snake_case·되비침 null', () => {
   assert.equal(it.proof, null);
   // 응답 키 집합 — proof 추가 외에는 그대로다(파트너 영향 0을 못박는다, 스펙 §10)
   assert.deepEqual(Object.keys(it).sort(), [...ITEM_KEYS_BEFORE_PROOF, 'proof', 'revised_at', 'posted_on', 'confirmed_on', 'payment_method_correction'].sort());
+});
+
+// 12-21 koo: 작업 메모는 우리 정산 화면에만 — 정산팀 내보내기 어디에도 실리지 않는다(note는 요청 메모 그대로)
+test('toExternalItem — 작업 메모(taskNote)는 내보내지 않는다', () => {
+  const e: ExportRow = { row, updatedAtUs: '1', requester: { email: null, slackId: null }, proof: null, influencerDisplayName: null };
+  const it = toExternalItem(e, ORIGIN);
+  assert.equal(JSON.stringify(it).includes(row.taskNote), false);
+  assert.equal(it.note, '');
 });
 
 // 09-14 koo: 캠페인 기간과 게시일을 그쪽에 싣는다. 게시일은 유형별로 뜻이 달라 필드를 가른다(A안) —

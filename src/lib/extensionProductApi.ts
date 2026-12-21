@@ -15,6 +15,8 @@ import { agreementUrl, createAgreementUpload, finalizeAgreement, removeAgreement
 import { registerInfluencer } from './influencerRegistration.ts';
 import { toPersonSummary } from './extensionReadStore.ts';
 import { deleteTask, hasActiveRequest } from './campaignTaskStore.ts';
+import { withSharedMemoFileCleanup, sharedMemoPathsOfTasks } from './sharedMemoStore.ts';
+import { sharedMemoFiles } from './sharedMemoFiles.ts';
 
 export async function productFeatures(sql: postgres.Sql) {
   const [row] = await sql<Array<{ ready: boolean }>>`select to_regclass('visit_reservation') is not null and to_regclass('clinic_settings') is not null
@@ -108,13 +110,14 @@ export async function extensionProductDispatch(req: Request, path: string[], act
     // 예약 기록까지 함께 지우는 확인은 웹 캠페인 화면에만 있다(koo 10-13). 삭제 기록(073)에는 담당자가 남는다.
     if (method === 'DELETE' && !action) {
       const expected = versionHeader(req);
-      return reply(await productOperation(sql, actor, req, body, async (tx) => {
+      // 공용 메모 이미지 파일(094)은 productOperation 트랜잭션이 커밋된 뒤에 지운다(경로는 지우기 전에 모은다)
+      return reply(await withSharedMemoFileCleanup(sql, () => sharedMemoPathsOfTasks(sql, [id]), () => productOperation(sql, actor, req, body, async (tx) => {
         const [task] = await tx<Array<{ version: number }>>`select version from campaign_task where id = ${id} for update`;
         if (!task) throw productMissing();
         expectVersion(task.version, expected);
         if (await hasActiveRequest(tx, id)) throw new ProductError('SETTLEMENT_REQUESTED', '정산 요청된 작업이에요. 먼저 웹의 정산에서 요청을 취소해 주세요.', 409);
         return { deleted: await deleteTask(tx, id, { actor }) };
-      }));
+      }), sharedMemoFiles()));
     }
   }
   if (root === 'people' && id === 'register' && !action && method === 'POST') {

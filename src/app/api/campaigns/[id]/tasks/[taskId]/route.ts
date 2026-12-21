@@ -24,6 +24,8 @@ import { fetchPost } from '@/lib/postMetrics';
 import { makeClient } from '@/lib/getxapi';
 import { discoverSelfReplies } from '@/lib/selfReplyDiscovery';
 import { TrackingLinkError, trackingLinkMessage } from '@/lib/trackingStore';
+import { withSharedMemoFileCleanup, sharedMemoPathsOfTasks } from '@/lib/sharedMemoStore';
+import { sharedMemoFiles } from '@/lib/sharedMemoFiles';
 
 const notFound = () => NextResponse.json({ error: TASK_NOT_FOUND_MESSAGE }, { status: 404 });
 
@@ -243,7 +245,7 @@ async function DELETEInternal(req: Request, ctx: { params: Promise<{ id: string;
   const sql = getSql();
   // [되돌리기](만든 직후 알림) — 판정·삭제는 저장소가 잠근 행으로 한 트랜잭션에서(이미 지워짐·그 사이 입력함은 문구로)
   if (new URL(req.url).searchParams.get('undoSameVisit') === '1') {
-    await undoSameVisitTask(sql, id, taskId, gate.member);
+    await undoSameVisitTask(sql, id, taskId, gate.member);   // 공용 메모를 쓴 작업은 되돌리지 않는다(저장소가 막는다) — 지울 파일이 없다
     return NextResponse.json({ ok: true, deleted: true });
   }
   const cur = await getTask(sql, taskId);
@@ -262,7 +264,10 @@ async function DELETEInternal(req: Request, ctx: { params: Promise<{ id: string;
       return NextResponse.json({ error: '예약 기록이 있는 작업이에요 — 예약 기록까지 함께 지울지 확인해 주세요', code: 'RESERVATION_DELETE_CONFIRM', reservation }, { status: 409 });
     }
   }
-  return NextResponse.json({ ok: true, deleted: await deleteTask(sql, taskId, { actor: gate.member, withReservation, withSameVisit }) });
+  // 공용 메모 이미지 파일(094)은 삭제가 커밋된 뒤에 지운다 — 경로는 지우기 전에 모은다(이 작업 + 함께 지워질 같은 방문 연결 작업)
+  const deleted = await withSharedMemoFileCleanup(sql, () => sharedMemoPathsOfTasks(sql, [taskId]),
+    () => deleteTask(sql, taskId, { actor: gate.member, withReservation, withSameVisit }), sharedMemoFiles());
+  return NextResponse.json({ ok: true, deleted });
 }
 
 export const PATCH = productWebBoundary(PATCHInternal);

@@ -24,6 +24,7 @@ export interface PendingRow {
   blocking: ReadinessIssue[];   // 사람이 [보내기]를 눌러도 막히는 이유(내림·안 보임 제외)
   state: PendingState;
   together: Together | null;    // 같은 인플·같은 주 작업 묶음(ISSUE-010) — 남은 작업이 있으면 group 'together'
+  taskNote: string;             // 작업 메모(지금 값) — 화면 표시에만, 보낼 요청에는 안 들어간다(koo 12-21)
 }
 export interface PendingSummary {
   needsAction: number;          // 확인이 필요해요 + 고쳐야 보내져요(정산에서 빠진 작업 포함)
@@ -81,7 +82,7 @@ function toRow(r: CandRow, settings: Awaited<ReturnType<typeof getSettlementSett
   const last = together?.lastConfirmedAt ? new Date(together.lastConfirmedAt) : null;
   const due = last && last.getTime() > confirmed.getTime() ? last : confirmed;
   const sendAt = group === 'waiting' ? sendAtFor(due, now) : null;
-  return { cand, group, confirmedAt: due.toISOString(), sendAt: sendAt ? sendAt.toISOString() : null, blocking: blockingIssues(cand), state, together };
+  return { cand, group, confirmedAt: due.toISOString(), sendAt: sendAt ? sendAt.toISOString() : null, blocking: blockingIssues(cand), state, together, taskNote: (r.task_note ?? '').trim() };
 }
 
 // 후보 조건(CANDIDATE_BASE)에서 비용·인플루언서만 뒤집은 것 — 나머지(취소·다른 곳 정산·비용 없음·활성 요청 없음)는 같다.

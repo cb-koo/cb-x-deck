@@ -9,9 +9,10 @@ import { ProgressBar } from './OverviewTiles';
 export type OverviewMetric = 'views' | 'bookmarks';
 export const METRIC_LABEL: Record<OverviewMetric, string> = { views: '조회수', bookmarks: '저장수' };
 
-// 네 칩 모두 같은 자리·같은 모양, 색만 다르다(시안 .chip.*)
+// 다섯 칩 모두 같은 자리·같은 모양, 색만 다르다(시안 .chip.*). 예정일 미정은 노랑 — 주황(밀림)보다 약하게
 const CHIP: Record<CardStatus, string> = {
   late: 'bg-[#fff4e5] text-[#b45309]',
+  undated: 'bg-[#fdf8e1] text-[#806300]',
   done: 'bg-[#e8f6f0] text-[#0a7d54]',
   onTrack: 'bg-x-surface text-x-secondary',
   unset: 'border border-dashed border-x-border-strong bg-white text-x-secondary',

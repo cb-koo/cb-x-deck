@@ -4,6 +4,7 @@ import type { Overview, OverviewCard } from '../campaignOverview.ts';
 import { sortCards } from '../campaignOverview.ts';
 import { weekLabel } from '../campaignListView.ts';
 import { sentAtLabel, tileDescriptions } from '../campaignStatusSlack.ts';
+import { recapNumbers } from '../campaignRecapSlack.ts';
 
 export const X = 2;                 // 출력 배율
 export const LAYOUT_W = 800;        // 시안 배치 폭
@@ -45,6 +46,7 @@ function Tile({ label, value, desc, warn, bar }: { label: string; value: number;
 
 const CHIP: Record<OverviewCard['status'], { bg: string; color: string; border?: string }> = {
   late: { bg: C.warnBg, color: C.warn },
+  undated: { bg: '#fdf8e1', color: '#806300' },   // 예정일 미정 — 주황(밀림)보다 약한 노랑
   done: { bg: C.greenBg, color: C.green },
   onTrack: { bg: C.surf, color: C.s },
   unset: { bg: '#fff', color: C.s, border: `${px(1)}px dashed ${C.bs}` },
@@ -73,17 +75,20 @@ function Row({ card }: { card: OverviewCard }) {
   );
 }
 
-export function StatusImage({ o, sentAt }: { o: Overview; sentAt: Date }) {
+// recap: 전주 결산(월 09:00) — 제목·기준 글과 넷째 칸만 바뀐다. 넷째 칸 = 지나지 않은 미게시(예정일 미정 + 이번 주 이후 예정)
+export function StatusImage({ o, sentAt, recap = false }: { o: Overview; sentAt: Date; recap?: boolean }) {
   const t = o.tiles, d = tileDescriptions(t);
   const rows = sortCards(o.cards, 'progress');
+  const r = recap ? recapNumbers(o) : null;
+  const restDesc = r ? ([r.undated ? `예정일 미정 ${r.undated}건` : null, r.carried ? `이번 주 이후 예정 ${r.carried}건` : null].filter(Boolean).join(', ') || null) : d.remaining;
   return (
     <div style={{
       display: 'flex', flexDirection: 'column', width: '100%', height: '100%', background: '#fff', color: C.t,
       padding: `${px(28)}px ${px(28)}px ${px(24)}px`, fontFamily: 'Pretendard', lineHeight: 1.45,
     }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-        <div style={{ fontSize: px(30), fontWeight: 700 }}>{`${weekLabel(o.week.weekStart)} 캠페인 현황`}</div>
-        <div style={{ fontSize: px(18), color: C.s }}>{sentAtLabel(sentAt)}</div>
+        <div style={{ fontSize: px(30), fontWeight: 700 }}>{`${weekLabel(o.week.weekStart)} 캠페인 ${recap ? '결산' : '현황'}`}</div>
+        <div style={{ fontSize: px(18), color: C.s }}>{recap ? `${sentAtLabel(sentAt)} 최종` : sentAtLabel(sentAt)}</div>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', margin: `${px(18)}px 0 ${px(20)}px` }}>
         <div style={{ display: 'flex' }}>
@@ -94,7 +99,7 @@ export function StatusImage({ o, sentAt }: { o: Overview; sentAt: Date }) {
         <div style={{ display: 'flex', marginTop: px(12) }}>
           <Tile label="예정일 지난 미게시" value={t.overdue} desc={d.overdue} warn={t.overdue > 0} />
           <div style={{ width: px(12) }} />
-          <Tile label="남은 게시 예정" value={t.remaining} desc={d.remaining} />
+          <Tile label={recap ? '그 밖의 미게시' : '남은 게시 예정'} value={t.remaining} desc={restDesc} />
         </div>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', borderTop: `${px(1)}px solid ${C.bs}` }}>

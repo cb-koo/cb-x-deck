@@ -13,7 +13,7 @@ export type UpdateEntry = {
 
 export const UPDATES: UpdateEntry[] = [
   {
-    date: '2026-12-22', type: '새 기능',
+    date: '2026-12-21', type: '새 기능',
     title: 'CB ASSIST에서도 공용 메모를 보고 고칠 수 있어요',
     summary: 'X 대화 옆 CB ASSIST의 업무 상세 창에 "공용 메모 · 정산팀과 함께" 칸이 생겼어요. 작업 패널, 정산팀 화면과 같은 메모라 어디서 고쳐도 같은 내용이 보여요.',
     bullets: [

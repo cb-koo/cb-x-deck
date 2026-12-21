@@ -6,6 +6,7 @@ import { classifyTask, toTaskDto } from '@/lib/extensionTasks';
 import { kstToday } from '@/lib/datetime';
 import { isUuidLike } from '@/lib/uuid';
 import { extensionProductDispatch } from '@/lib/extensionProductApi';
+import { sharedMemoPreviews } from '@/lib/sharedMemoStore';
 
 export const OPTIONS = extPreflight;
 
@@ -24,7 +25,10 @@ export async function GET(req: Request, ctx: { params: Promise<{ taskId: string 
     if (!fact) return notFound();
     const today = kstToday();
     const [reservation] = await sql<Array<{ id: string }>>`select id from visit_reservation where task_id = ${taskId}`;
-    const response = extOk(req, requestId, { ...toTaskDto(fact, classifyTask(fact, today), owner.personId, today, new URL(req.url).origin), reservationId: reservation?.id ?? null });
+    // 공용 메모 미리보기 — 목록과 같은 칸(확장이 고른 카드를 이 상세로 바꿔 끼우므로 빠지면 미리보기가 사라진다)
+    const previews = await sharedMemoPreviews(sql, [taskId]);
+    const response = extOk(req, requestId, { ...toTaskDto(fact, classifyTask(fact, today), owner.personId, today, new URL(req.url).origin), reservationId: reservation?.id ?? null,
+      ...(previews ? { sharedMemo: previews.get(taskId) ?? null } : {}) });
     response.headers.set('ETag', `"${fact.version}"`);
     return response;
   });

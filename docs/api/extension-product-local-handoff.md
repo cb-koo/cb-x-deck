@@ -63,6 +63,23 @@
 
 ## 주요 API
 
+### 공용 메모(정산팀과 함께) (2026-12-21)
+
+작업 패널의 공용 메모(094, 정산팀과 같은 메모)를 확장에서도 읽고 고친다. 저장 함수·판 번호 규칙은 웹 작업 패널·정산 API와 같다(`src/lib/sharedMemoStore.ts`). 확장에서 고친 기록은 `product: 'x-deck'` + 담당자 이름으로 남는다 — 정산 화면의 "마지막 수정: x-deck · 이름"이 그대로 맞는다. 코드: `src/lib/extensionSharedMemo.ts`. DB 변경 없음(094 그대로).
+
+- **카드 미리보기:** `TaskDto.sharedMemo`(`GET /people/{id}/tasks`, `GET /tasks/{id}`) = `{ excerpt, truncated, imageCount, memoVersion, updatedAt, updatedBy: { product, name } | null }`. `excerpt`는 공백을 접은 앞 100자. 글도 이미지도 없으면 `null`. 094 표가 없는 DB면 칸 자체가 없다(확장은 칸이 없으면 옛 서버로 보고 아무것도 그리지 않는다). 배지·`ReservationDto.task`에는 싣지 않는다.
+- **판 번호는 본문 `baseMemoVersion`으로 보낸다**(If-Match 아님) — 메모 판은 0(아직 안 씀)에서 시작하고 작업 version과 다른 번호다. 판은 글만 지킨다. 이미지 추가·삭제는 판을 보지도 올리지도 않는다.
+- **이미지는 바이트(base64)로 주고받는다.** 확장은 X 페이지 안에 그리는데 X의 `img-src`에 우리 저장소가 없어 서명 주소를 쓸 수 없다(`data:`·`blob:`은 허용). 응답에 저장소 경로·서명 주소를 싣지 않는다 — 저장 응답은 `api_idempotency`에 남고 `/operations/lookup`이 그대로 돌려주므로 만료되는 값이 없어야 한다.
+- 확장이 볼 수 있는 작업만(등록된 인플루언서의 작업, `GET /tasks/{id}`와 같은 기준). 아니면 `RESOURCE_NOT_FOUND`.
+
+| 요청 | 경로 | 입력·결과 |
+| --- | --- | --- |
+| GET | `/tasks/{id}/shared-memo` | `{ taskId, memoVersion, text, updatedAt, updatedBy, images: [{ id, contentType, sizeBytes, uploadedAt, uploadedBy }] }`. 아직 안 쓴 메모는 판 0·빈 글 |
+| PATCH | `/tasks/{id}/shared-memo` | `{ baseMemoVersion, text }` + `Idempotency-Key` → `{ result: 'saved' \| 'unchanged', memo }`. 2,000자(코드 포인트)까지. 지금 글과 같으면 판과 상관없이 `unchanged`. 판이 어긋나면 `VERSION_CONFLICT`(409, 문구가 누가 언제 먼저 고쳤는지 말함 — 저장하지 않음, 최신은 GET으로) |
+| POST | `/tasks/{id}/shared-memo/images` | `{ contentType: 'image/png'\|'image/jpeg'\|'image/webp', data: <base64> }` + `Idempotency-Key` → 201 `{ image, memo }`. 같은 키 재시도는 한 장. 형식이 다르거나 실제 파일이 선언과 다르면 `UNSUPPORTED_FILE`(422), 2MB 초과 `FILE_TOO_LARGE`(413), 5장째 뒤 `STATE_CHANGED`(409) |
+| GET | `/tasks/{id}/shared-memo/images/{imageId}` | `{ id, contentType, data: <base64> }`. 그 작업의 이미지가 아니거나 지워졌으면 `RESOURCE_NOT_FOUND` |
+| DELETE | `/tasks/{id}/shared-memo/images/{imageId}` | → `{ memo }`. 중복 방지 키 없음 — 다시 보내면 `RESOURCE_NOT_FOUND`(이미 지워짐)라 자연히 멱등. 행 삭제를 커밋한 뒤 파일을 지운다 |
+
 ### 같은 방문의 게시물 (2026-11-10, ISSUE-016)
 
 방문협찬은 "15,000엔에 게시물 2건"처럼 방문 한 번 = 묶음 가격으로 협상한다. 금액은 원래 작업 하나에만 두고, 두 번째 게시물부터는 웹 작업 패널의 [게시물 하나 더]로 **연결 작업**을 만든다(DB `campaign_task.same_visit_of`, 마이그레이션 089). 연결 작업은 항상 방문협찬·비용 없음(`noCost: true`, 금액 없음)·예약 없음이다.

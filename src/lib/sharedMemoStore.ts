@@ -212,6 +212,35 @@ async function sharedMemoReady(sql: postgres.Sql): Promise<boolean> {
   return !!r?.ready;
 }
 
+// 익스텐션 작업 카드의 공용 메모 미리보기 — 목록 한 페이지(최대 20건)를 한 번에 읽는다. 글도 이미지도 없는 작업은 맵에 없다.
+// 표가 없는 DB(094 이전)면 null — '메모 없음'과 '모름'을 구별해 응답에서 칸을 빼게 한다(확장은 칸이 없으면 옛 서버로 본다).
+// 이미지가 있으면 메모 행도 있다(이미지를 올릴 때 lockMemo가 행을 만든다) — 메모 행에서 출발해도 빠지는 작업이 없다.
+export type SharedMemoPreview = {
+  excerpt: string; truncated: boolean; imageCount: number; memoVersion: number;
+  updatedAt: string | null; updatedBy: { product: MemoProduct; name: string } | null;
+};
+const PREVIEW_CHARS = 100;
+export async function sharedMemoPreviews(sql: postgres.Sql, taskIds: string[]): Promise<Map<string, SharedMemoPreview> | null> {
+  if (!(await sharedMemoReady(sql))) return null;
+  const ids = taskIds.filter(isUuidLike);
+  const out = new Map<string, SharedMemoPreview>();
+  if (!ids.length) return out;
+  const rows = await sql<Array<MemoRow & { image_count: number }>>`
+    select m.task_id, m.text, m.memo_version, m.updated_at, m.updated_by_product, m.updated_by_name, m.updated_by_id,
+           (select count(*)::int from task_shared_memo_image i where i.task_id = m.task_id) as image_count
+      from task_shared_memo m where m.task_id in ${sql(ids)}`;
+  for (const r of rows) {
+    if (!r.text && !r.image_count) continue;
+    const chars = [...r.text.replace(/\s+/g, ' ').trim()];
+    out.set(r.task_id, {
+      excerpt: chars.slice(0, PREVIEW_CHARS).join(''), truncated: chars.length > PREVIEW_CHARS, imageCount: r.image_count, memoVersion: r.memo_version,
+      updatedAt: r.updated_at ? new Date(r.updated_at).toISOString() : null,
+      updatedBy: r.updated_at && r.updated_by_product ? { product: r.updated_by_product, name: r.updated_by_name } : null,
+    });
+  }
+  return out;
+}
+
 // 공용 메모에 글이나 이미지가 있는가 — 같은 방문 연결 작업 [되돌리기]가 '내용을 넣은 작업'으로 보고 막는다
 export async function hasSharedMemoContent(sql: postgres.Sql, taskId: string): Promise<boolean> {
   if (!(await sharedMemoReady(sql))) return false;

@@ -42,7 +42,7 @@ after(async () => {
   setSharedMemoFilesForTest(null);
   if (savedBefore) await saveSettlementSettings(sql, savedBefore, null);
   await sql`delete from settlement_setting_version where settings->>'marker' = ${P}`;
-  await sql`delete from external_api_log where path like ${'%/shared-memo%'} and (user_agent = ${P} or user_agent is null) and at > now() - interval '1 hour'`;
+  await sql`delete from external_api_log where path like ${'%/shared-memo%'} and user_agent = ${P}`;   // 이 파일의 호출만(공용 DB의 다른 기록은 건드리지 않는다)
   await sql`delete from task_shared_memo_history where task_id in (select id from campaign_task where campaign_id in (select id from campaign where name like ${P + '%'}))`;
   await sql`delete from payment_request where influencer_handle like ${P + '%'}`;
   await sql`delete from campaign_task where campaign_id in (select id from campaign where name like ${P + '%'})`;
@@ -211,7 +211,7 @@ test('이미지 — 올리기 201(고정 주소)·받기(바이트)·지우기, 
   assert.deepEqual(await gif.json(), { code: 'bad-request', field: 'content_type' });
 
   // 지우기 — 본문 없이도 된다(이름 '정산'으로 남는다), 두 번째는 404
-  const del = await deleteImage(new Request(url(requestId, `/images/${image.id}`), { method: 'DELETE', headers: AUTH }), ictx(requestId, image.id));
+  const del = await deleteImage(new Request(url(requestId, `/images/${image.id}`), { method: 'DELETE', headers: { ...AUTH, 'user-agent': P } }), ictx(requestId, image.id));
   assert.equal(del.status, 200);
   assert.deepEqual(await del.json(), { deleted: true });
   const [h] = await sql<Array<{ by_name: string; by_product: string }>>`select by_name, by_product from task_shared_memo_history where task_id = ${taskId} and kind = 'image-deleted'`;

@@ -129,7 +129,12 @@ export function SharedMemoSection({ campaignId, taskId, assigned, linkedVisit, o
     if (!window.confirm('이 이미지를 지울까요?\n\n정산팀 화면에서도 사라져요.')) return;
     setImgErr('');
     const r = await deleteSharedMemoImageApi(campaignId, taskId, imageId);
-    if (!r.ok) { setImgErr(r.error); if (r.status === 404) void reload(); return; }
+    if (!r.ok) {
+      setImgErr(r.error);
+      // 이미 지워졌으면(404) 이미지 목록만 다시 받는다 — 전체를 다시 불러오면 쓰던 글이 묻지 않고 사라진다
+      if (r.status === 404) { const again = await fetchSharedMemoApi(campaignId, taskId); if (again.ok) applyImages(again.data.memo); }
+      return;
+    }
     applyImages(r.data.memo);
   }
 

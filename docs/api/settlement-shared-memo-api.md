@@ -157,7 +157,7 @@ Content-Type: application/json
 
 - 파일은 우리 비공개 저장소에만 저장된다. 그쪽 서버·DB에 남기지 않는다(그쪽은 받은 그대로 넘긴다).
 - `memo_version`은 바뀌지 않는다. `updated_at`·`updated_by`는 이 이미지로 갱신된다.
-- base64로 바꾸면 약 2.7MB라 서버 요청 크기 한도 안이다.
+- base64로 바꾸면 약 2.7MB라 서버 요청 크기 한도 안이다. 다만 본문이 훨씬 크면(약 4.5MB 넘음) 우리 코드에 닿기 전에 호스팅 플랫폼이 직접 413을 돌려줄 수 있고, 그때는 본문에 `code`가 없다. **`code`와 상관없이 413은 "너무 크다"로 처리한다.**
 
 ## 7. `DELETE shared-memo/images/{image_id}` — 이미지 지우기
 

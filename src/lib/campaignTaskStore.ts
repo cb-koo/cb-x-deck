@@ -11,7 +11,7 @@ import { rosterHandleOf, hasLiveRequest } from './taskAssignGate.ts';   // 잎 �
 import { judgeStoredAuthor, authorVerdictMessage, firstAssignMismatchMessage, type AuthorVerdict, type LiveAuthor } from './postAuthor.ts';   // 순수 모듈 — 순환 없음
 import { reservationWriteGuard } from './reservationWriteGuard.ts';
 import { reservationRecordsOf, hasReservationRecords, deleteReservationRecords, insertTaskDeletion } from './taskDeletionStore.ts';
-import { recordSharedMemoDeletion } from './sharedMemoStore.ts';   // 잎 모듈 — campaignTaskStore를 import하지 않는다(순환 없음)
+import { recordSharedMemoDeletion, hasSharedMemoContent } from './sharedMemoStore.ts';   // 잎 모듈 — campaignTaskStore를 import하지 않는다(순환 없음)
 import { ProductError } from './productCommand.ts';
 import { sameVisitCreateError, duplicateLinkMessage, duplicateTrackedMessage, canUndoLinked, SAME_VISIT_DELETE_CONFIRM_MESSAGE, SAME_VISIT_CANCEL_POSTED_MESSAGE,
          SAME_VISIT_UNDO_BLOCKED_MESSAGE, SAME_VISIT_UNDO_GONE_MESSAGE, SAME_VISIT_RESTORE_ORIGINAL_FIRST_MESSAGE } from './sameVisit.ts';   // 순수 모듈
@@ -797,9 +797,7 @@ export async function undoSameVisitTask(sql: postgres.Sql, campaignId: string, i
     if (!canUndoLinked({ sameVisitOf: t.same_visit_of, cancelledAt: t.cancelled_at, postUrl: t.post_url, postedAt: t.posted_at, scheduledOn: t.scheduled_on, note: t.note, draftId: t.draft_id }))
       throw new ProductError('STATE_CHANGED', SAME_VISIT_UNDO_BLOCKED_MESSAGE, 409);
     // 공용 메모(094)를 쓴 연결 작업도 '내용을 넣은' 작업이다 — 되돌리기로 조용히 지우지 않는다
-    const [memo] = await tx<Array<{ has: boolean }>>`select exists(select 1 from task_shared_memo where task_id = ${id} and text <> '')
-      or exists(select 1 from task_shared_memo_image where task_id = ${id}) as has`;
-    if (memo?.has) throw new ProductError('STATE_CHANGED', SAME_VISIT_UNDO_BLOCKED_MESSAGE, 409);
+    if (await hasSharedMemoContent(tx, id)) throw new ProductError('STATE_CHANGED', SAME_VISIT_UNDO_BLOCKED_MESSAGE, 409);
     await deleteTask(tx, id, { actor });
   });
 }

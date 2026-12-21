@@ -25,7 +25,13 @@ export async function openSharedMemoCall(req: Request, method: string, requestId
     log(401, 'unauthorized');
     return { response: new NextResponse(null, { status: 401, headers: NO_STORE }), taskId: null, log };
   }
-  const target = await resolveRequestTask(getSql(), requestId);
+  let target: Awaited<ReturnType<typeof resolveRequestTask>>;
+  try { target = await resolveRequestTask(getSql(), requestId); }
+  catch (e) {
+    console.error('[shared-memo] 요청 찾기 오류', { requestId, err: e instanceof Error ? e.message : String(e) });
+    log(500, 'error', 'resolve');
+    return { response: codeJson(500, 'internal-error'), taskId: null, log };
+  }
   if (target.kind !== 'ok') {
     log(404, 'not-found', target.kind);
     return { response: codeJson(404, target.kind), taskId: null, log };

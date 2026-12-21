@@ -204,6 +204,22 @@ export function toScreenImage(i: SharedMemoImage, url: string | null): ScreenSha
 }
 
 // ─────────────────────────── 작업·캠페인 삭제 (31 §5) ───────────────────────────
+// 삭제 경로는 이 표들이 아직 없는 DB(094 이전 — 마이그레이션 전 스테이징 등)에서도 돌아야 한다. 운영은 빌드가 마이그레이션을 먼저 하지만,
+// 표가 없다고 작업·캠페인 삭제가 통째로 실패하면 안 된다(reservationRecordsOf의 to_regclass 확인과 같은 태도). 없으면 남길 것도 지울 것도 없다.
+async function sharedMemoReady(sql: postgres.Sql): Promise<boolean> {
+  const [r] = await sql<Array<{ ready: boolean }>>`select to_regclass('task_shared_memo') is not null
+    and to_regclass('task_shared_memo_image') is not null and to_regclass('task_shared_memo_history') is not null as ready`;
+  return !!r?.ready;
+}
+
+// 공용 메모에 글이나 이미지가 있는가 — 같은 방문 연결 작업 [되돌리기]가 '내용을 넣은 작업'으로 보고 막는다
+export async function hasSharedMemoContent(sql: postgres.Sql, taskId: string): Promise<boolean> {
+  if (!(await sharedMemoReady(sql))) return false;
+  const [r] = await sql<Array<{ has: boolean }>>`select exists(select 1 from task_shared_memo where task_id = ${taskId} and text <> '')
+    or exists(select 1 from task_shared_memo_image where task_id = ${taskId}) as has`;
+  return !!r?.has;
+}
+
 // 메모 행·이미지 행은 FK(on delete cascade)가 함께 지운다. 여기서는 지워지기 직전의 글·이미지 목록을 이력(kind='deleted')에 남기고,
 // 작업 삭제 기록(073)에 실을 요약을 돌려준다. 메모가 비어 있으면(행 없음·빈 글·이미지 없음) 아무것도 남기지 않는다.
 export type SharedMemoDeletionSnapshot = {
@@ -213,6 +229,7 @@ export type SharedMemoDeletionSnapshot = {
 export async function recordSharedMemoDeletion(
   tx: postgres.Sql, taskId: string, campaignId: string | null, actor: { id: string; name: string } | null,
 ): Promise<SharedMemoDeletionSnapshot | null> {
+  if (!(await sharedMemoReady(tx))) return null;
   const memo = await getSharedMemo(tx, taskId);
   if (!memo.text && !memo.images.length) return null;
   const images = memo.images.map((i) => ({ id: i.id, path: i.path, contentType: i.contentType, sizeBytes: i.sizeBytes, uploadedAt: i.uploadedAt, uploadedBy: i.uploadedBy }));
@@ -224,6 +241,7 @@ export async function recordSharedMemoDeletion(
 // 캠페인을 지우면 DB가 작업을 줄줄이 지운다(038 cascade) — 작업별 삭제 함수를 거치지 않으므로 여기서 작업마다 이력을 남긴다.
 // 작업 삭제 기록(073)은 캠페인과 함께 사라지므로 이 이력이 유일한 흔적이다.
 export async function recordSharedMemoDeletionForCampaign(tx: postgres.Sql, campaignId: string, actor: { id: string; name: string } | null): Promise<number> {
+  if (!(await sharedMemoReady(tx))) return 0;
   const tasks = await tx<Array<{ task_id: string }>>`
     select distinct t.id as task_id from campaign_task t
       left join task_shared_memo m on m.task_id = t.id
@@ -238,14 +256,14 @@ export async function recordSharedMemoDeletionForCampaign(tx: postgres.Sql, camp
 // 삭제가 롤백됐으면 행이 그대로 있으므로 파일을 건드리지 않는다. 실패는 기록만 하고 넘긴다(고아 파일은 비공개 버킷이라 새지 않는다).
 export async function sharedMemoPathsOfTasks(sql: postgres.Sql, taskIds: string[]): Promise<string[]> {
   const ids = taskIds.filter(isUuidLike);
-  if (!ids.length) return [];
+  if (!ids.length || !(await sharedMemoReady(sql))) return [];
   const rows = await sql<Array<{ path: string }>>`
     select i.path from task_shared_memo_image i join campaign_task t on t.id = i.task_id
      where t.id in ${sql(ids)} or t.same_visit_of in ${sql(ids)}`;
   return rows.map((r) => r.path);
 }
 export async function sharedMemoPathsOfCampaign(sql: postgres.Sql, campaignId: string): Promise<string[]> {
-  if (!isUuidLike(campaignId)) return [];
+  if (!isUuidLike(campaignId) || !(await sharedMemoReady(sql))) return [];
   const rows = await sql<Array<{ path: string }>>`
     select i.path from task_shared_memo_image i join campaign_task t on t.id = i.task_id where t.campaign_id = ${campaignId}`;
   return rows.map((r) => r.path);
